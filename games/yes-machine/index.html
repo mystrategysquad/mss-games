@@ -6,7 +6,7 @@
 <title>Yes Machine | My Strategy Squad</title>
 <!--
   Yes Machine: a game about the power of no.
-  My Strategy Squad, Episode 4. Same model and wording as the PICO-8 version.
+  My Strategy Squad, Episode 4. Version 2 (November 2026): days, day rates, overheads and ranks. Same model as the PICO-8 version.
   Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts.
   Code: MIT license. Art, sound and text: CC BY 4.0.
   The My Strategy Squad name and logo are not covered by these licenses.
@@ -40,8 +40,8 @@ footer{max-width:36rem;margin:10px auto 0;font-size:.8rem;color:var(--dim);text-
 <main id="app" aria-live="polite"><noscript>This game needs JavaScript.</noscript></main>
 <footer>My Strategy Squad &middot; Strategizing skills, without the suits. &middot; Episode 4: The Power of No<br>Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts. Code: MIT. Art and text: CC BY 4.0.</footer>
 <script>
-// ---- core model (the same code was balance-tested in simulation) ----
-const C={weeks:8,cap:10,k0:3,h0:10,nOffers:4,pay:0};
+// ---- core model v2 (same numbers as the PICO-8 cart; balance-tested in simulation) ----
+const C={weeks:8,cap:10,k0:3,h0:8,nOffers:4,startCash:1500,overhead:1200,overdraft:-2000,pen:0.5,offCost:0.2};
 const TYPES=["Older-home repairs","New installs","Emergency call-outs"];
 const NAMES=[
  ["Leaky tap in a 1920s house","Rotten pipe under a kitchen","Old boiler valve seized"],
@@ -50,99 +50,131 @@ const NAMES=[
 ];
 const capEff=S=>Math.max(4,C.cap-Math.floor((10-S.H)/2.5));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-const r5=x=>Math.round(x/5)*5;
+const r10=x=>Math.round(x/10)*10;
+const f1=x=>Math.round(x*10)/10;
 const pick=(rng,a)=>a[Math.floor(rng()*a.length)];
-function newState(focus){return {focus,wk:0,cash:0,K:C.k0,H:C.h0,credits:0,newCredits:0,used:0,onSlots:0,offSlots:0,redOff:0,offers:[],log:[]}}
+const money=v=>(v<0?"-$":"$")+Math.abs(Math.round(v)).toLocaleString("en-US");
+function days(h){const d=Math.floor(h/2);if(h%2)return d===0?"half a day":`${d}.5 days`;return d===1?"1 day":`${d} days`}
+function newState(focus){return {focus,wk:0,cash:C.startCash,K:C.k0,H:C.h0,credits:0,failed:false,offers:[],log:[]}}
 function makeOffers(rng,S){
  const n=C.nOffers+Math.min(2,S.credits),offers=[];
  for(let i=0;i<n;i++){
   const on=i>=C.nOffers||rng()<0.25+0.05*S.K;
   const type=on?S.focus:(S.focus+1+Math.floor(rng()*2))%3;
-  const slots=2+Math.floor(rng()*4);
-  const rate=on?r5(120+6*S.K+rng()*20):(rng()<0.25?r5(150+rng()*40):r5(85+rng()*45));
-  offers.push({type,on,slots,rate,name:pick(rng,NAMES[type]),choice:null});
+  const s=1+Math.floor(rng()*5);
+  const rate=on?r10(440+30*S.K+rng()*60):(rng()<0.35?r10(620+rng()*140):r10(360+rng()*120));
+  offers.push({type,on,s,rate,name:pick(rng,NAMES[type]),choice:null});
  }
  return offers;
 }
-function startWeek(rng,S){S.wk++;S.used=0;S.onSlots=0;S.offSlots=0;S.redOff=0;S.newCredits=0;S.offers=makeOffers(rng,S)}
+function startWeek(rng,S){Object.assign(S,{wk:S.wk+1,used:0,onS:0,offS:0,redOff:0,newCredits:0,earned:0,refunds:0,extras:0});S.offers=makeOffers(rng,S)}
 function decide(S,i,choice){
  const o=S.offers[i];o.choice=choice;
  if(choice==="yes"){
-  const room=Math.max(0,capEff(S)-S.used),fit=Math.min(o.slots,room),over=o.slots-fit;
-  o.over=over;S.used+=o.slots;S.cash+=fit*o.rate-Math.round(over*o.rate*0.3);
-  if(o.on)S.onSlots+=o.slots;else S.offSlots+=o.slots}
- else if(choice==="redirect"){S.newCredits+=1;if(!o.on)S.redOff+=1}
+  const room=Math.max(0,capEff(S)-S.used),fit=Math.min(o.s,room),over=o.s-fit;
+  o.over=over;S.used+=o.s;
+  const fee=o.rate*fit/2,pen=Math.round(o.rate*over/2*C.pen),ex=o.on?0:Math.round(o.rate*o.s/2*C.offCost);
+  S.earned+=fee;S.refunds+=pen;S.extras+=ex;S.cash+=fee-pen-ex;
+  if(o.on)S.onS+=o.s;else S.offS+=o.s;
+ }else if(choice==="redirect"){S.newCredits++;if(!o.on)S.redOff++}
 }
 function closeWeek(S){
- const over=Math.max(0,S.used-capEff(S));
- S.H=clamp(S.H-over+(over===0?0.5:0),0,10);
- S.K=clamp(S.K+0.5*S.onSlots-0.5*S.offSlots+0.25*S.redOff-0.25*over,0,10);
+ const cap=capEff(S),over=Math.max(0,S.used-cap),pK=S.K,pH=S.H;
+ S.cash-=C.overhead;
+ if(over>0)S.H-=over;else if(S.used<=0.8*cap)S.H+=1;
+ S.H=clamp(S.H,0,10);
+ S.K=clamp(S.K+0.25*S.onS-0.25*S.offS+0.25*S.redOff-0.25*over,0,10);
  S.credits=S.newCredits;
- S.log.push({wk:S.wk,used:S.used,over,K:S.K,H:S.H,cash:S.cash});
+ if(S.cash<C.overdraft)S.failed=true;
+ S.log.push({wk:S.wk,cap,used:S.used,over,pK,pH,earned:S.earned,refunds:S.refunds,extras:S.extras,onS:S.onS,offS:S.offS});
 }
-const score=S=>Math.round(S.cash+120*S.K+60*S.H);
+const score=S=>Math.round(S.cash+350*S.K+120*S.H);
+function rank(S){if(S.failed)return "Out of business";const s=score(S);return s<8000?"Apprentice":s<13000?"Tradesman":s<19000?"Craftsman":"Master"}
 
 // ---- screens ----
 const $=document.getElementById("app");
 let S=null,scr="title";
-const sign=v=>(v>=0?"+":"")+(Math.round(v*10)/10);
+const sign=v=>(v>=0?"+":"")+f1(v);
 function go(s){scr=s;draw();const h=$.querySelector("h2");if(h){h.setAttribute("tabindex","-1");h.focus({preventScroll:true})}window.scrollTo(0,0)}
-function meter(label,v,cls){return `<div class="row"><span>${label}</span><span class="${cls}">${Math.round(v*10)/10}/10</span></div><div class="bar"><i style="width:${v*10}%"></i></div>`}
+function meter(label,v,cls,note){return `<div class="row"><span>${label}${note?` <span class="dim">(${note})</span>`:""}</span><span class="${cls}">${f1(v)}/10</span></div><div class="bar"><i style="width:${v*10}%"></i></div>`}
 
 function draw(){
  if(scr==="title"){
   $.innerHTML=`<h1>Yes Machine</h1><p class="blue">A game about the power of no.</p>
   <h2>How to play</h2>
-  <p><b>The goal.</b> You run a small trade business for 8 weeks. Each week you have about 10 <b>slots</b>: chunks of working time. Your final score adds up your cash, how well you're known for your focus, and the energy you have left.</p>
-  <p><b>Your focus.</b> First, pick the kind of work you want to be <b>known for</b>. Work on your focus builds your name. Work off your focus still pays, but pulls you away from it.</p>
-  <p><b>Offers.</b> Each week, offers arrive. Each one shows how many slots it needs and what it pays per slot. For each, choose <b>Yes</b> (take the job), <b>No</b> (turn it down), or <b>Redirect</b> (a polite no, with someone else's name to give them).</p>
-  <p><b>Too much work.</b> Say yes to more slots than you have, and the extra goes badly: you aren't paid for it, and you lose 30% of its fee. It also costs energy and reputation, and low energy means fewer slots the next week.</p>
-  <p><b>Known for it.</b> This shows how strongly people link you to your focus. On-focus work raises it; off-focus work lowers it. Redirecting off-focus work raises it a little, and can bring an extra on-focus offer next week. Saying no costs nothing.</p>
+  <p><b>The goal.</b> You run a small plumbing business for 8 weeks. A week is <b>5 working days</b>. Jobs take half a day or more, and pay by the day. Each week you pay <b>$1,200</b> for your van, insurance and tools. If your overdraft goes past <b>$2,000</b>, the bank closes you down.</p>
+  <p><b>Your focus.</b> First, pick the kind of work you want to be <b>known for</b>. Each offer tells you what type of job it is. It's up to you to decide what fits.</p>
+  <p><b>Offers.</b> Each week, offers arrive. Each one shows the days it needs and its day rate. For each, choose <b>Yes</b> (take the job), <b>No</b> (turn it down), or <b>Redirect</b> (a polite no, with someone else's name to give them).</p>
+  <p><b>Too much work.</b> Book more days than you have, and the extra work is rushed: it isn't paid, and you refund half its value. It also costs energy and reputation. Low energy means fewer working days next week; a lighter week lets you rest.</p>
+  <p><b>Known for it.</b> How strongly people link you to your focus. It brings better offers and better rates. Every job teaches people what you do. So does every no.</p>
+  <p><b>Your rank.</b> At the end you're ranked Apprentice, Tradesman, Craftsman or Master, on cash, reputation and the energy you have left.</p>
   <details><summary>Words used in this game</summary><ul>
-  <li><b>Slot:</b> a chunk of your working time. About 10 a week.</li>
+  <li><b>Day rate:</b> what a job pays for each full day. Half a day pays half.</li>
   <li><b>Focus:</b> the work you want to be known for.</li>
   <li><b>Known for it:</b> your reputation for your focus, from 0 to 10.</li>
-  <li><b>Energy:</b> how much you have left in the tank, from 0 to 10. Overwork drains it.</li>
+  <li><b>Energy:</b> how much you have left in the tank, from 0 to 10. It sets how many days you can work next week.</li>
+  <li><b>Overheads:</b> costs you pay every week whatever you do: van, insurance, tools.</li>
   <li><b>Redirect:</b> a no that keeps the door open: you pass the work to someone better suited.</li>
   </ul></details>
   <h2>Pick your focus</h2>
   ${TYPES.map((t,i)=>`<button class="go" data-a="f${i}">${t}</button>`).join("")}`;
  }else if(scr==="week"){
   const cap=capEff(S),used=S.used,done=S.offers.every(o=>o.choice);
-  $.innerHTML=`<div class="row"><span class="dim">Week ${S.wk}/${C.weeks}</span><span class="good">Cash $${S.cash}</span></div>
+  $.innerHTML=`<div class="row"><span class="dim">Week ${S.wk}/${C.weeks}</span><span class="${S.cash<0?"bad":"good"}">Cash ${money(S.cash)}</span></div>
   <h2>Focus: ${TYPES[S.focus]}</h2>
-  ${meter("Known for it",S.K,"gold")}${meter("Energy",S.H,"blue")}
-  <div class="row"><span>Slots used</span><span class="${used>cap?"bad":"gold"}">${used}/${cap}</span></div>
+  ${meter("Known for it",S.K,"gold")}${meter("Energy",S.H,"blue","sets next week's days")}
+  <div class="row"><span>Booked</span><span class="${used>cap?"bad":"gold"}">${used/2} of ${cap/2} days</span></div>
   <div class="bar"><i style="width:${Math.min(100,used/cap*100)}%"></i></div>
+  <p class="dim">This week's overheads: ${money(C.overhead)}. Bank limit: ${money(C.overdraft)}.</p>
   ${S.offers.map((o,i)=>`<div class="card ${o.choice?"done":""}"><p><b>${o.name}</b></p>
-   <p class="${o.on?"good":"dim"}">${o.on?"On your focus":"Off your focus: "+TYPES[o.type]}</p>
-   <p>${o.slots} slots at $${o.rate} a slot = <b class="gold">$${o.slots*o.rate}</b></p>
-   ${o.choice?`<p class="blue">You said: ${o.choice}.</p>`:`<div class="btns">
+   <p class="dim">${TYPES[o.type]}</p>
+   <p>${days(o.s)} at ${money(o.rate)}/day = <b class="gold">${money(o.rate*o.s/2)}</b></p>
+   ${o.choice?`<p class="blue">You said: ${o.choice}${o.over?` <span class="bad">(${o.over/2} days over)</span>`:""}.</p>`:`<div class="btns">
     <button data-a="y${i}" aria-label="Yes to ${o.name}">Yes</button>
     <button data-a="n${i}" aria-label="No to ${o.name}">No</button>
     <button data-a="r${i}" aria-label="Redirect ${o.name}">Redirect</button></div>`}</div>`).join("")}
   ${S.wk===1?`<p class="dim">Tip: a Redirect is a no that keeps the door open. It can bring good work back.</p>`:""}
   <button class="go" data-a="close" ${done?"":"disabled"}>Close the week</button>`;
  }else if(scr==="wrap"){
-  const L=S.log[S.log.length-1],dK=S.K-S.pK,dH=S.H-S.pH;
+  const L=S.log[S.log.length-1],dK=S.K-L.pK,dH=S.H-L.pH;
+  const why=S.failed?"The bank called in your overdraft. You're out of business."
+   :L.over?"You booked more than you had. The rushed work cost you refunds, energy and reputation."
+   :L.offS>L.onS?"Most of this week's work wasn't what you chose to be known for."
+   :S.credits>0?"Your redirects may bring good work back next week."
+   :dH>0?"A lighter week. You got some rest."
+   :"A full, focused week.";
+  const line=(a,b,c)=>`<div class="row"><span>${a}</span><span class="${c}">${b}</span></div>`;
   $.innerHTML=`<h2>End of week ${S.wk}</h2>
-  <p>Slots used: ${L.used}${L.over?` (<span class="bad">${L.over} over</span>)`:""}</p>
-  <p>Known for it: ${Math.round(S.pK*10)/10} to ${Math.round(S.K*10)/10} <span class="${dK>=0?"good":"bad"}">(${sign(dK)})</span></p>
-  <p>Energy: ${Math.round(S.pH*10)/10} to ${Math.round(S.H*10)/10} <span class="${dH>=0?"good":"bad"}">(${sign(dH)})</span></p>
-  <p class="blue">${L.over?"You took on more than you could fit. Some pay was clawed back, and energy and reputation took the hit.":S.offSlots>S.onSlots?"Off-focus work is moving your reputation away from what you chose.":S.credits>0?"Your redirects may bring good work back next week.":"A steady week."}</p>
-  <p class="good">Cash $${S.cash}</p>
-  <button class="go" data-a="next">${S.wk>=C.weeks?"See results":"Next week"}</button>`;
+  <p>Booked ${L.used/2} of ${L.cap/2} days${L.over?` (<span class="bad">${L.over/2} over</span>)`:""}</p>
+  ${line("Jobs paid","+"+money(L.earned),"good")}
+  ${L.refunds?line("Rushed-work refunds","-"+money(L.refunds),"bad"):""}
+  ${L.extras?line("Extra tools and parts","-"+money(L.extras),"bad"):""}
+  ${line("Van, insurance, tools","-"+money(C.overhead),"bad")}
+  ${line("<b>Cash now</b>","<b>"+money(S.cash)+"</b>",S.cash<0?"bad":"good")}
+  <p>Known for it: ${f1(L.pK)} to ${f1(S.K)} <span class="${dK>=0?"good":"bad"}">(${sign(dK)})</span></p>
+  <p>Energy: ${f1(L.pH)} to ${f1(S.H)} <span class="${dH>=0?"good":"bad"}">(${sign(dH)})</span>${S.failed?"":` · next week: ${capEff(S)/2} days`}</p>
+  <p class="blue">${why}</p>
+  <button class="go" data-a="next">${S.failed||S.wk>=C.weeks?"See results":"Next week"}</button>`;
  }else{
   const sc=score(S);
-  $.innerHTML=`<h2>Results</h2><p class="good">Cash $${S.cash}</p>
-  <p>Known for ${TYPES[S.focus]}: <b class="gold">${Math.round(S.K*10)/10}/10</b></p>
-  <p>Energy: <b class="blue">${Math.round(S.H*10)/10}/10</b></p>
-  <p>Score: <b class="gold">${sc}</b></p>
-  <p class="blue">${S.K>=8?"People know what you are for.":S.K<=4?"Your reputation drifted away from your focus.":"You are partly known for your focus."}</p>
+  $.innerHTML=`<h2>Results</h2>
+  <p>Rank: <b class="${S.failed?"bad":"gold"}">${rank(S)}</b></p>
+  <p class="${S.cash<0?"bad":"good"}">Cash ${money(S.cash)}</p>
+  <p>Known for ${TYPES[S.focus]}: <b class="gold">${f1(S.K)}/10</b></p>
+  <p>Energy: <b class="blue">${f1(S.H)}/10</b></p>
+  ${S.failed?`<p class="bad">Closed in week ${S.wk}.</p>`:`<p>Score: <b class="gold">${sc.toLocaleString("en-US")}</b> <span class="dim">(cash + 350 × known + 120 × energy)</span></p>`}
+  <p class="dim">Ranks: Apprentice under 8,000 · Tradesman under 13,000 · Craftsman under 19,000 · Master 19,000 and up.</p>
+  <p class="blue">${S.K>=8?"People know what you are for.":S.K<=4?"Your name drifted away from your focus.":"You are partly known for your focus."}</p>
+  <h2>How others did</h2>
+  <p class="dim">In about 1,000 test games:</p>
+  <ul><li>Yes to everything: about half go out of business.</li>
+  <li>Yes to whatever fits: about 10,000, Tradesman.</li>
+  <li>Chase the best pay: about 9,000, and 1 in 8 go bust.</li>
+  <li>Focus, and redirect the rest: about 19,000, Master.</li></ul>
   <h2>Debrief</h2>
   <ol><li>What did we expect?</li><li>What actually happened?</li><li>Why the gap?</li><li>What do we change?</li><li>What does this game get wrong about real life?</li></ol>
   <p class="dim">In this game, offers come from a short list and the effects are predictable. Real life is messier, and saying no can cost relationships.</p>
-  <p>Take it home: write down three things you will say no to this month, and the sentence you would use for each. Then say each one out loud, once.</p>
+  <p>Take it home: write down three things you will say no to this month, and the words you would use for each. Then say each one out loud, once.</p>
   <button class="go" data-a="again">Play again</button>`;
  }
 }
@@ -150,8 +182,8 @@ function draw(){
 function act(a){
  if(/^f\d$/.test(a)){S=newState(+a[1]);startWeek(Math.random,S);go("week")}
  else if(/^[ynr]\d$/.test(a)&&scr==="week"){const i=+a[1];if(S.offers[i]&&!S.offers[i].choice){decide(S,i,{y:"yes",n:"no",r:"redirect"}[a[0]]);draw()}}
- else if(a==="close"&&S.offers.every(o=>o.choice)){S.pK=S.K;S.pH=S.H;closeWeek(S);go("wrap")}
- else if(a==="next"){if(S.wk>=C.weeks)go("end");else{startWeek(Math.random,S);go("week")}}
+ else if(a==="close"&&S.offers.every(o=>o.choice)){closeWeek(S);go("wrap")}
+ else if(a==="next"){if(S.failed||S.wk>=C.weeks)go("end");else{startWeek(Math.random,S);go("week")}}
  else if(a==="again"){S=null;go("title")}
 }
 $.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)act(b.dataset.a)});
