@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fourth and Fate (beta) | My Strategy Squad Gridiron</title>
+<!--
+  Fourth and Fate: a situation simulator for Gridiron's Biggest Calls. Beta 1: Thanksgiving 2026.
+  PICO-8 style (128x128, PICO-8 palette, 3x5 pixel font) with a Statis Pro-style action card for the live play.
+  A TEACHING MODEL, NOT A PREDICTION. Conversion rates are rounded from published league-wide studies;
+  the drive odds after each call are our own assumptions, shown on the "?" screen.
+  Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts.
+  Code: MIT license. Art and text: CC BY 4.0. No league teams, logos or players are used: "Dallas" and "Philadelphia"
+  name the situation only.
+-->
+<style>
+html,body{margin:0;background:#000;color:#fff1e8;font:15px/1.4 "Courier New",monospace}
+body{display:flex;flex-direction:column;align-items:center;padding:10px}
+canvas{width:min(92vw,640px);height:min(92vw,640px);image-rendering:pixelated;image-rendering:crisp-edges;border:4px solid #fff1e8;background:#1d2b53}
+.pad{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+.pad button{font:inherit;font-size:18px;min-width:64px;min-height:52px;background:#fff1e8;color:#1d2b53;border:3px solid #fff1e8;cursor:pointer}
+.pad button:active{background:#ffec27}
+p{max-width:640px;text-align:center;color:#c2c3c7;font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="c" width="128" height="128" aria-label="Fourth and Fate game screen"></canvas>
+<div class="pad">
+ <button data-k="up" aria-label="Up">&#9650;</button>
+ <button data-k="down" aria-label="Down">&#9660;</button>
+ <button data-k="o" aria-label="Choose (Z)">&#9675; Z</button>
+ <button data-k="x" aria-label="Back (X)">&#10005; X</button>
+</div>
+<p>Keys: arrows to choose, Z to confirm, X to go back. A teaching model, not a prediction. My Strategy Squad &middot; Gridiron's Biggest Calls &middot; beta 1</p>
+<script src="data.js"></script>
+<script>
+// ---------- PICO-8 palette ----------
+const P=["#000000","#1d2b53","#7e2553","#008751","#ab5236","#5f574f","#c2c3c7","#fff1e8","#ff004d","#ffa300","#ffec27","#00e436","#29adff","#83769c","#ff77a8","#ffccaa"];
+const cv=document.getElementById("c"),g=cv.getContext("2d");
+function rect(x,y,w,h,c){g.fillStyle=P[c];g.fillRect(x,y,w,h)}
+function frame(x,y,w,h,c){rect(x,y,w,1,c);rect(x,y+h-1,w,1,c);rect(x,y,1,h,c);rect(x+w-1,y,1,h,c)}
+// ---------- 3x5 pixel font, PICO-8 style ----------
+const F={
+A:"010101111101101",B:"110101110101110",C:"011100100100011",D:"110101101101110",E:"111100110100111",F:"111100110100100",
+G:"011100101101011",H:"101101111101101",I:"111010010010111",J:"001001001101010",K:"101101110101101",L:"100100100100111",
+M:"101111111101101",N:"110101101101101",O:"010101101101010",P:"110101110100100",Q:"010101101110011",R:"110101110101101",
+S:"011100010001110",T:"111010010010010",U:"101101101101111",V:"101101101101010",W:"101101111111101",X:"101101010101101",
+Y:"101101111001110",Z:"111001010100111",
+"0":"111101101101111","1":"110010010010111","2":"111001111100111","3":"111001011001111","4":"101101111001001",
+"5":"111100111001111","6":"100100111101111","7":"111001001001001","8":"111101111101111","9":"111101111001001",
+" ":"000000000000000",".":"000000000000010",",":"000000000010100",":":"000010000010000","!":"010010010000010",
+"?":"111001011000010","-":"000000111000000","%":"101001010100101","/":"001001010100100","'":"010010000000000",
+"(":"001010010010001",")":"100010010010100",">":"100010001010100","<":"001010100010001","+":"000010111010000",
+"#":"101111101111101","&":"010101010101011","=":"000111000111000","*":"101010101000000"
+};
+function txt(s,x,y,c){s=String(s).toUpperCase();for(let i=0;i<s.length;i++){const gl=F[s[i]]||F["?"];
+ for(let k=0;k<15;k++)if(gl[k]==="1")rect(x+i*4+(k%3),y+Math.floor(k/3),1,1,c)}}
+function ctxt(s,y,c){txt(s,64-Math.floor(String(s).length*4/2)+1,y,c)}
+// ---------- the situation: Thanksgiving 2026 ----------
+const D=window.FOF_DATA, X=D.situation, MD=D.model;
+const SIT={home:X.us,away:X.them,hs:X.usScore,as:X.themScore,clock:X.clock,q:X.quarter,down:X.down,dist:X.toGo,
+ spot:X.them+" "+X.ballAtTheirOwn,oppTO:X.theirTimeouts,note:X.note};
+// ---------- the teaching model (numbers live in data.js) ----------
+const M={sneak:MD.convert.sneak,run:MD.convert.run,pass:MD.convert.pass,fg:MD.fieldGoal.make,
+ drive:n=>Math.max(MD.drive.worst,Math.min(MD.drive.best,MD.drive.best-MD.drive.perYard*n)),
+ tdLong:MD.hailMaryTD};
+function needFromOwn(own){return MD.drive.reachTheirOwn-own}
+const ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function playOnce(call){
+ // returns {win:bool, story:[lines], card:number}
+ const card=1+Math.floor(Math.random()*100); // the action card: 1 to 100
+ const r=card/100, S=[];
+ const theyDrive=(own,why)=>{const n=needFromOwn(own),p=M.drive(n);const sc=Math.random()<p;
+  S.push(why);S.push("THEY NEED "+n+" YARDS, "+X.theirTimeouts+" TIMEOUTS");S.push(sc?"LONG FIELD GOAL... GOOD":"TIME RUNS OUT ON THEM");return !sc};
+ if(call==="sneak"||call==="run"||call==="pass"){
+  const p=M[call];
+  if(r<=p){S.push(call==="pass"?"PASS COMPLETE. FIRST DOWN":"FIRST DOWN!");S.push("KNEEL. GAME OVER");return {win:true,story:S,card}}
+  let loss=0;
+  if(call==="pass"){loss=Math.random()<MD.sackChance?ri(MD.sackYards[0],MD.sackYards[1]):0;S.push(loss?"SACKED FOR -"+loss:"INCOMPLETE")}
+  else S.push("STOPPED SHORT");
+  return {win:theyDrive(X.ballAtTheirOwn+loss,"TURNOVER ON DOWNS"),story:S,card};
+ }
+ if(call==="fg"){
+  if(r<=M.fg){S.push(MD.fieldGoal.yards+" YARDS... GOOD! UP "+(X.usScore+3-X.themScore));const td=Math.random()<M.tdLong;S.push("THEY NEED A TOUCHDOWN");S.push(td?"HAIL MARY... TOUCHDOWN":"NO MIRACLE TODAY");return {win:!td,story:S,card}}
+  S.push(MD.fieldGoal.yards+" YARDS... NO GOOD");return {win:theyDrive(MD.missedKickTheirOwn,"BALL AT THEIR "+MD.missedKickTheirOwn),story:S,card};
+ }
+ if(call==="punt"){
+  const own=ri(MD.puntTheirOwn[0],MD.puntTheirOwn[1]);S.push("PUNT, FAIR CATCH AT THEIR "+own);return {win:theyDrive(own,"LONG FIELD FOR THEM"),story:S,card};
+ }
+}
+const CALLS=[["sneak","QB SNEAK"],["run","RUN"],["pass","PASS (AS CALLED)"],["fg","FIELD GOAL, "+MD.fieldGoal.yards],["punt","PUNT"]];
+function spread(call,n=1000){let w=0;for(let i=0;i<n;i++)if(playOnce(call).win)w++;return w/n}
+// ---------- state ----------
+let scr="title",sel=0,t=0,live=null,odds=null,chosen=null,helpPage=0;
+function computeOdds(){odds=CALLS.map(c=>({k:c[0],name:c[1],p:spread(c[0],2000)}))}
+// ---------- drawing ----------
+function field(){
+ rect(0,58,128,34,3);
+ for(let i=0;i<=10;i++){rect(4+i*12,58,1,34,7)}
+ rect(0,58,4,34,8);rect(124,58,4,34,12); // end zones
+ // ball at PHI 39: field runs DAL goal (left) to PHI goal (right); PHI 39 is 61 yards from DAL goal
+ const bx=4+Math.round((100-X.ballAtTheirOwn)*1.2);rect(bx-1,73,3,2,4);rect(bx+1,58,1,34,10); // line to gain in yellow
+ txt(X.us,6,94,8);txt(X.them,110,94,12);
+}
+function board(){
+ rect(0,0,128,22,0);frame(0,0,128,22,5);
+ txt(SIT.home,4,3,8);txt(SIT.hs,18,3,7);txt(SIT.away,4,11,12);txt(SIT.as,18,11,7);
+ txt("Q"+SIT.q,40,3,6);txt(SIT.clock,40,11,10);
+ txt(SIT.down+"TH & "+SIT.dist,64,3,7);txt("AT "+SIT.spot,64,11,7);
+ txt("TO:"+X.theirTimeouts,108,11,13);
+}
+function draw(){
+ rect(0,0,128,128,1);
+ if(scr==="title"){
+  ctxt("MY STRATEGY SQUAD",8,6);
+  ctxt("FOURTH",28,10);ctxt("AND FATE",36,10);
+  rect(34,46,60,1,9);
+  ctxt("GRIDIRON'S BIGGEST CALLS",52,7);
+  ctxt("SITUATION 1:",68,12);ctxt(X.title,76,12);
+  if(Math.floor(t/20)%2)ctxt("PRESS Z",96,10);
+  ctxt("? = HOW IT WORKS (X)",112,5);
+ }else if(scr==="sit"){
+  board();field();
+  txt(SIT.note,4,26,10);txt(X.theirTimeouts?"THEY HAVE "+X.theirTimeouts+" TIMEOUT(S).":"THEY HAVE NO TIMEOUTS.",4,34,7);txt("WHAT'S THE CALL?",4,44,7);
+  ctxt("PRESS Z",106,Math.floor(t/20)%2?10:9);
+ }else if(scr==="call"){
+  board();txt("PICK YOUR CALL",4,26,10);
+  CALLS.forEach((c,i)=>{const y=36+i*10;if(i===sel){rect(2,y-2,124,9,5);txt(">",4,y,10)}txt(c[1],12,y,i===sel?10:7)});
+  txt("Z: SEE THE SPREAD",4,96,6);txt("X: BACK",4,104,6);
+  txt("JUDGE THE CALL, NOT THE RESULT.",2,118,13);
+ }else if(scr==="spread"){
+  board();txt("THE SPREAD: 2000 GAMES EACH",2,25,10);
+  odds.forEach((o,i)=>{const y=36+i*12,w=Math.round(o.p*52),mine=o.k===chosen;
+   txt(o.name.split(" (")[0].slice(0,11),2,y,mine?10:7);rect(48,y-1,52,7,0);rect(48,y-1,w,7,mine?10:12);
+   txt(Math.round(o.p*100)+"%",104,y,7)});
+  txt("CHANCE "+X.usName+" HOLDS ON",2,98,6);
+  txt("Z: PLAY IT ONCE",2,108,10);txt("X: CHANGE CALL",2,116,6);
+ }else if(scr==="card"){
+  // the Statis Pro-style action card
+  const k=Math.min(1,t/30);
+  rect(30,20,68,88,7);frame(30,20,68,88,0);frame(32,22,64,84,8);
+  txt("ACTION CARD",42,28,1);
+  const shown=k<1?1+Math.floor(Math.random()*100):live.card;
+  const s=String(shown);txt(s,64-s.length*4,50,8);txt(s,65-s.length*4,50,8); // bold-ish
+  rect(40,62,48,1,1);
+  const need=Math.round((M[chosen]||0)*100);
+  if(chosen==="sneak"||chosen==="run"||chosen==="pass"||chosen==="fg"){txt("SUCCESS",44,68,3);txt("ON 1-"+need,44,76,1)}
+  else{txt("PUNT",54,68,3);txt("NO ROLL",48,76,1)}
+  if(k>=1&&Math.floor(t/15)%2)txt("PRESS Z",50,96,1);
+ }else if(scr==="result"){
+  board();
+  live.story.forEach((l,i)=>txt(l,4,28+i*8,i===live.story.length-1?10:7));
+  const y=28+live.story.length*8+6;
+  txt(live.win?X.usName+" HOLDS ON.":X.themName+" WINS.",4,y,live.win?11:8);
+  txt("Z: THE VERDICT",4,116,10);
+ }else if(scr==="verdict"){
+  const best=Math.max(...odds.map(o=>o.p)),mine=odds.find(o=>o.k===chosen);
+  const goodCall=mine.p>=best-0.03,goodRes=live.win;
+  txt("THE VERDICT",4,4,10);
+  const B=[["GOOD CALL","GOOD RESULT",goodCall&&goodRes,11],["GOOD CALL","BAD RESULT",goodCall&&!goodRes,9],
+           ["BAD CALL","GOOD RESULT",!goodCall&&goodRes,9],["BAD CALL","BAD RESULT",!goodCall&&!goodRes,8]];
+  B.forEach((b,i)=>{const x=4+(i%2)*62,y=14+Math.floor(i/2)*30;rect(x,y,58,26,b[2]?b[3]:0);frame(x,y,58,26,b[2]?7:5);
+   txt(b[0],x+4,y+6,b[2]?0:6);txt(b[1],x+4,y+14,b[2]?0:6)});
+  txt("YOUR CALL: "+mine.name.split(" (")[0],4,78,7);
+  txt("HOLDS ON "+Math.round(mine.p*100)+"%. BEST: "+Math.round(best*100)+"%",4,86,7);
+  txt(goodCall?(goodRes?"THE CALL AND LUCK AGREED.":"RIGHT CALL. BAD LUCK."):(goodRes?"LUCKY. DON'T COUNT ON IT.":"THE RESULT FOLLOWED THE CALL."),4,96,10);
+  txt("SIZE IT UP.",4,108,12);txt("Z: AGAIN  X: TITLE",4,118,6);
+ }else if(scr==="help"){
+  const H=[["HOW IT WORKS","A TEACHING MODEL,","NOT A PREDICTION.","","EACH CALL IS PLAYED","2000 TIMES TO SHOW","THE SPREAD. THEN ONE","LIVE PLAY, DRAWN FROM","AN ACTION CARD (1-100)."],
+   ["THE NUMBERS","QB SNEAK: "+Math.round(M.sneak*100)+"% CONVERT","OTHER RUNS: "+Math.round(M.run*100)+"%","PASSES: "+Math.round(M.pass*100)+"%","(ROUNDED, LEAGUE STUDIES)","FIELD GOAL, "+MD.fieldGoal.yards+" YDS: "+Math.round(M.fg*100)+"%","(OUR ASSUMPTION)","","EDIT THEM IN DATA.JS"],
+   ["THEIR DRIVE","NO TIMEOUTS. THEY NEED","FIELD GOAL RANGE.","CHANCE THEY SCORE =","85% MINUS 1.4% PER","YARD THEY NEED.","(OUR ASSUMPTION)","","X: BACK"]];
+  H[helpPage].forEach((l,i)=>txt(l,4,6+i*10,i===0?10:7));txt("Z: NEXT PAGE",4,118,6);
+ }
+}
+// ---------- input ----------
+function key(k){
+ if(scr==="title"){if(k==="o"){scr="sit";t=0}else if(k==="x"){scr="help";helpPage=0}}
+ else if(scr==="help"){if(k==="o")helpPage=(helpPage+1)%3;else if(k==="x")scr="title"}
+ else if(scr==="sit"){if(k==="o"){scr="call";sel=0}else if(k==="x")scr="title"}
+ else if(scr==="call"){
+  if(k==="up")sel=(sel+CALLS.length-1)%CALLS.length;
+  if(k==="down")sel=(sel+1)%CALLS.length;
+  if(k==="o"){chosen=CALLS[sel][0];if(!odds)computeOdds();scr="spread"}
+  if(k==="x")scr="sit";
+ }
+ else if(scr==="spread"){if(k==="o"){live=playOnce(chosen);scr="card";t=0}else if(k==="x")scr="call"}
+ else if(scr==="card"){if(k==="o"&&t>=30)scr="result"}
+ else if(scr==="result"){if(k==="o")scr="verdict"}
+ else if(scr==="verdict"){if(k==="o"){scr="call"}else if(k==="x")scr="title"}
+ draw();
+}
+document.addEventListener("keydown",e=>{const m={ArrowUp:"up",ArrowDown:"down",z:"o",Z:"o",c:"o",n:"o",Enter:"o"," ":"o",x:"x",X:"x",v:"x",m:"x",Escape:"x"}[e.key];
+ if(m){e.preventDefault();key(m)}});
+document.querySelectorAll("[data-k]").forEach(b=>b.addEventListener("click",()=>key(b.dataset.k)));
+function loop(){t++;draw();requestAnimationFrame(loop)}
+loop();
+</script>
+</body>
+</html>

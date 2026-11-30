@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Last Three v2: Tradesman Quote Simulator | My Strategy Squad</title>
+<!--
+  The Last Three, version 2 (beta): Tradesman Quote Simulator.
+  My Strategy Squad, Episode 6 (The Inside View) and Episode 7 (It'll Be Different for Us).
+  New in v2, from Andrew's stream notes (Nov 29, 2026): the couch costs money (daily overhead),
+  three local rivals with their own ploys (including the fairy-tale quote), reputation,
+  late penalties, time as a resource, a better log, and an autopsy that grades the call apart from the result.
+  Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts.
+  Code: MIT license. Art, sound and text: CC BY 4.0.
+  The My Strategy Squad name and logo are not covered by these licenses.
+-->
+<style>
+:root{--bg:#1d2b53;--panel:#14203f;--ink:#fff1e8;--dim:#c2c3c7;--gold:#ffec27;--good:#00e436;--bad:#ff6b6b;--blue:#29adff;--orange:#ffa300}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Courier New",ui-monospace,monospace}
+body{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+main{max-width:38rem;margin:0 auto;border:4px solid var(--ink);background:var(--panel);padding:16px}
+h1{font-size:1.45rem;margin:0 0 4px;color:var(--gold)}
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--gold)}
+h3{font-size:1rem;margin:12px 0 4px;color:var(--blue)}
+p{margin:6px 0}
+.dim{color:var(--dim)}.good{color:var(--good)}.bad{color:var(--bad)}.blue{color:var(--blue)}.gold{color:var(--gold)}.orange{color:var(--orange)}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bar{border-bottom:2px solid var(--dim);padding-bottom:6px;margin-bottom:8px;font-size:.92rem}
+.log{border:2px dashed var(--blue);padding:8px;margin:10px 0}
+.card{border:2px solid var(--dim);padding:8px 10px;margin:8px 0}
+.card.pick{border-color:var(--gold)}
+.quote{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0}
+.quote output{font-size:1.6rem;min-width:7ch;text-align:center;color:var(--gold)}
+button{font:inherit;color:var(--bg);background:var(--ink);border:3px solid var(--ink);padding:10px 16px;min-height:48px;cursor:pointer}
+button:hover,button:focus-visible{background:var(--gold);border-color:var(--gold);outline:none}
+button.step{min-width:56px;font-size:1.4rem}
+button.alt{background:transparent;color:var(--ink)}
+button.alt:hover,button.alt:focus-visible{color:var(--bg)}
+.go{display:block;width:100%;margin-top:10px;font-weight:bold}
+label.ploy{display:flex;gap:10px;align-items:center;margin:8px 0;cursor:pointer}
+label.ploy input{width:24px;height:24px}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:6px 0}
+td,th{border-bottom:1px solid #3a4a75;padding:3px 4px;text-align:left}
+ul,ol{margin:6px 0;padding-left:1.2rem}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.boxes div{border:2px solid var(--dim);padding:6px;font-size:.9rem}
+footer{max-width:38rem;margin:10px auto 0;font-size:.8rem;color:var(--dim);text-align:center}
+</style>
+<link rel="stylesheet" href="https://use.typekit.net/wyx7llq.css">
+<link rel="stylesheet" href="../../assets/mss.css">
+</head>
+<body>
+<main id="app" aria-live="polite"><noscript>This game needs JavaScript.</noscript></main>
+<footer>My Strategy Squad &middot; Strategizing skills, without the suits. &middot; Episodes 6 and 7<br>Version 2 (beta). Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts. Code: MIT. Art and text: CC BY 4.0.</footer>
+<script src="data.js"></script>
+<script>
+// ================= TUNING (edit data.js, not this file) =================
+const D=window.TLT_DATA;
+const C={...D.settings,disP:D.settings.disasterChance,disD:D.settings.disasterDays};
+const JOBS=D.jobs, AREAS=D.areas, RIVALS=D.rivals;
+const OUT={id:"out",name:D.outsider.name,rep:D.outsider.rep};
+// ================= HELPERS =================
+const R=Math.random, pick=a=>a[Math.floor(R()*a.length)];
+const u=(a,b)=>a+R()*(b-a);
+const half=x=>Math.max(0.5,Math.round(x*2)/2);
+const pc=r=>{const v=Math.round((r-1)*100);return (v>=0?"+":"")+v+"%"};
+const money=v=>(v<0?"-$":"$")+Math.abs(Math.round(v)).toLocaleString("en-US");
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const repF=rep=>clamp(1+(70-rep)/70,0.75,1.7); // clients weigh price by reputation
+const $=document.getElementById("app");
+let S,scr="title";
+
+function rollActual(job){
+ let extra=0;const ev=[];
+ job.p.forEach((p,i)=>{if(R()<p){extra+=job.s;ev.push(job.e[i])}});
+ if(R()<C.disP){extra+=C.disD;ev.push("everything went wrong")}
+ return {actual:job.b+extra,ev};
+}
+// ================= GAME =================
+function newGame(){
+ S={day:0,cash:0,rep:C.startRep,jobs:[],idle:0,ovh:0,lastRatio:null,town:[],rescue:null,
+    rv:RIVALS.map(r=>({...r,cash:0,wins:0,free:0,late:0,walked:0})),offers:null,cur:null,note:""};
+ // seed the town log with a few jobs from last season, so the outside view exists from day one
+ for(let i=0;i<6;i++){const j=pick(JOBS),a=rollActual(j);S.town.push({t:j.n,plan:j.b,took:a.actual,who:"last season"})}
+ newOffers();
+}
+function makeOffer(){
+ const job=pick(JOBS);
+ return {job,area:Math.floor(R()*3),plan:job.b,pen:job.pen};
+}
+function newOffers(){
+ if(S.day>=C.days){go("sum");return}
+ if(S.rescue){S.offers=[S.rescue];S.rescue=null}
+ else S.offers=[makeOffer(),makeOffer()];
+ go("offers");
+}
+function choose(i){
+ const o=S.offers[i];
+ S.cur={...o,q:o.rescue?o.plan:half(o.plan*1.2),ploy:false};
+ go("quote");
+}
+function passDay(n){ // time passes: overhead runs whether you work or not
+ S.day+=n;S.cash-=C.overhead*n;S.ovh+=C.overhead*n;
+}
+function skip(){S.idle+=C.skipDays;passDay(C.skipDays);S.note=`You passed on both. A day goes by: ${money(-C.overhead*C.skipDays)} in overhead.`;newOffers()}
+
+function rivalQuote(r,c){
+ const plan=c.plan;
+ if(r.style==="fairytale"||r.style==="steady")return plan*u(r.lo,r.hi);
+ if(r.style==="copycat")return plan*(S.lastRatio?S.lastRatio*u(r.lo,r.hi):u(1.1,1.3));
+ return plan*u(1.2,1.4);
+}
+function send(){
+ const c=S.cur;
+ // which rivals bid: they must cover the area and be free
+ const bids=[];
+ if(!c.rescue)S.rv.forEach(r=>{if(r.areas.includes(c.area)&&r.free<=S.day&&R()<C.rivalBidChance)bids.push({r,days:rivalQuote(r,c)})});
+ // there's always someone: a firm from out of town, with a middling name
+ if(!c.rescue)bids.push({r:OUT,days:c.plan*u(D.outsider.lo,D.outsider.hi)});
+ const mine=c.q*repF(S.rep);
+ let best=null;bids.forEach(b=>{const eff=b.days*repF(b.r.rep);if(!best||eff<best.eff)best={...b,eff}});
+ const won=c.rescue||!best||mine<=best.eff;
+ S.lastRatio=c.q/c.plan;
+ const rec={n:c.job.n,area:AREAS[c.area],plan:c.plan,q:c.q,ploy:c.ploy,fair:c.fair,won,rescue:!!c.rescue,
+   bids:bids.map(b=>({name:b.r.name,q:Math.round(b.days*C.rate)})),winner:won?"you":best.r.name};
+ if(won){
+  const a=c.rescue?{actual:c.plan,ev:["finishing someone else's work"]}:rollActual(c.job);
+  if(c.rescue){a.actual=c.plan+(R()<0.4?c.job.s:0);if(a.actual>c.plan)a.ev.push("his work had to be redone")}
+  const rate=c.rescue?C.rescueRate:C.rate;
+  const revenue=rate*c.q, workCost=C.work*a.actual;
+  const late=Math.max(0,a.actual-c.q);
+  const pen=c.pen&&late>0?C.latePen*Math.ceil(late):0;
+  passDay(a.actual);
+  S.cash+=revenue-workCost-pen;
+  let dRep=late===0?3:(late<=1?-3:-7);
+  S.rep=clamp(S.rep+dRep,0,100);
+  Object.assign(rec,{actual:a.actual,ev:a.ev,revenue,workCost,pen,ovh:C.overhead*a.actual,
+    profit:revenue-workCost-pen-C.overhead*a.actual,late,dRep});
+  S.town.push({t:c.job.n,plan:c.plan,took:a.actual,who:"you"});
+ }else{
+  // a rival takes it: play their job out in the background
+  const r=best.r,a=rollActual(c.job);
+  if(r.id==="out"){S.town.push({t:c.job.n,plan:c.plan,took:a.actual,who:"out-of-town firm"});S.idle+=C.lostDays;passDay(C.lostDays);Object.assign(rec,{actual:a.actual,profit:-C.overhead*C.lostDays,winQ:Math.round(best.days*C.rate)});S.jobs.push(rec);S.last=rec;go("result");return}
+  r.wins++;r.free=S.day+a.actual+1;
+  r.cash+=C.rate*best.days-C.work*a.actual-C.overhead*a.actual;
+  const late=a.actual-best.days;
+  if(late>0.5){r.late++;r.rep=clamp(r.rep-(late>1.5?10:6),0,100)}else r.rep=clamp(r.rep+2,0,100);
+  // the fairy tale ending: sometimes Lenny walks off a job that's losing him money
+  if(r.walkOff&&late>r.walkOff.lateOver&&R()<r.walkOff.chance){
+   r.walked++;r.rep=clamp(r.rep-10,0,100);
+   S.rescue={job:c.job,area:c.area,plan:half(Math.max(1,a.actual*0.6)),pen:false,rescue:true,from:r.name};
+  }
+  S.town.push({t:c.job.n,plan:c.plan,took:a.actual,who:r.name});
+  S.idle+=C.lostDays;passDay(C.lostDays);
+  Object.assign(rec,{actual:a.actual,profit:-C.overhead*C.lostDays,winQ:Math.round(best.days*C.rate)});
+ }
+ S.jobs.push(rec);S.last=rec;
+ go("result");
+}
+// ================= SCREENS =================
+function go(s){scr=s;draw();const h=$.querySelector("h2");if(h){h.setAttribute("tabindex","-1");h.focus({preventScroll:true})}window.scrollTo(0,0)}
+function bar(){return `<div class="row bar"><span>Day ${Math.min(S.day,C.days)}/${C.days}</span><span class="${S.cash<0?"bad":"good"}">Cash ${money(S.cash)}</span><span class="blue">Reputation ${S.rep}</span></div>`}
+function townLog(type){
+ const same=S.town.filter(x=>x.t===type).slice(-3);
+ const all=S.town.slice(-3);
+ const rows=l=>l.map(x=>`<tr><td>${x.t}</td><td>${x.plan}</td><td>${x.took}</td><td class="gold">${pc(x.took/x.plan)}</td><td class="dim">${x.who}</td></tr>`).join("");
+ const avg=l=>l.length?pc(l.reduce((a,x)=>a+x.took,0)/l.reduce((a,x)=>a+x.plan,0)):"&ndash;";
+ return `<div class="log"><p class="blue">The last three ${same.length?type+" jobs":"jobs"} in town</p>
+ <table><tr><th>job</th><th>plan</th><th>took</th><th>over</th><th>who</th></tr>${rows(same.length?same:all)}</table>
+ <p>Together: <b class="gold">${avg(same.length?same:all)}</b> over plan${same.length<3?` <span class="dim">(only ${same.length} like this so far)</span>`:""}</p></div>`;
+}
+function draw(){
+ const c=S&&S.cur;
+ if(scr==="title"){
+  $.innerHTML=`<h1>The Last Three</h1><p class="blue">Version 2: Tradesman Quote Simulator (beta)</p>
+  <h2>How to play</h2>
+  <p><b>The goal.</b> You run a one-van ${D.trade} firm for a season of ${C.days} working days. End with as much cash, and as good a name, as you can.</p>
+  <p><b>The couch costs money.</b> Every day costs <b>$${C.overhead}</b> in overhead (van, phone, insurance), working or not. A lost bid costs ${C.lostDays} days of chasing work. Passing costs a day.</p>
+  <p><b>Quoting.</b> Pick one of two jobs. Give your <b>estimate</b> in days; your quote is that times $${C.rate}. Each day on the job costs $${C.work}. Run over your estimate and you pay for it; some jobs carry a <b>late penalty</b> of $${C.latePen} a day.</p>
+  <p><b>Your patch.</b> ${RIVALS.length} local rivals cover parts of town. Each has a ploy. Clients pick on price, but they weigh it by <b>reputation</b>: finish on time and your name grows; run late and it shrinks.</p>
+  <p><b>Inside and outside.</b> The log shows the last three jobs like this one in town, yours and your rivals'. That's the outside view. Your own picture of the job is the inside view.</p>
+  <p><b>A ploy of your own.</b> You can bid low on purpose. Tick the box, and the autopsy will judge it as a choice, not a mistake.</p>
+  <details><summary>Words used in this game</summary><ul>
+  <li><b>Plan:</b> the days a job takes if nothing goes wrong.</li>
+  <li><b>Estimate:</b> your guess of the days it will really take. Your quote is built on it.</li>
+  <li><b>Overhead:</b> what the business costs every day, work or no work.</li>
+  <li><b>Ploy:</b> a move made with the other side's moves in mind.</li>
+  <li><b>Fairy-tale quote:</b> a price too low to be real, made to knock rivals out or to get the job and run over later.</li>
+  <li><b>Autopsy:</b> looking back at each call, judging the decision apart from how it turned out.</li>
+  </ul></details>
+  <p class="dim">About ten minutes.</p>
+  <button class="go" data-a="start">Start the season</button>`;
+ }else if(scr==="offers"){
+  const note=S.note?`<p class="orange">${S.note}</p>`:"";S.note="";
+  $.innerHTML=bar()+note+`<h2>${S.offers[0].rescue?"A call you weren't expecting":"Two calls this morning"}</h2>`+
+   S.offers.map((o,i)=>`<div class="card"><p><b>${o.job.n}</b> &middot; ${AREAS[o.area]}</p>
+   <p>If all goes well: <b>${o.plan} day${o.plan===1?"":"s"}</b>${o.pen?` &middot; <span class="orange">late penalty $${C.latePen}/day</span>`:""}</p>
+   ${o.rescue?`<p class="orange">${o.from} walked off this job half done. The client will pay $${C.rescueRate} a day to have it finished, and there's no one else to ask.</p>`:
+   `<p class="dim">Rivals in ${AREAS[o.area]}: ${S.rv.filter(r=>r.areas.includes(o.area)).map(r=>r.name+(r.free>S.day?" (busy)":"")).join(", ")}</p>`}
+   <button class="go" data-a="pick${i}">Quote for this job</button></div>`).join("")+
+   (S.offers[0].rescue?"":`<button class="go alt" data-a="skip">Pass on both (1 day, ${money(-C.overhead)})</button>`)+
+   `<details><summary>Your rivals</summary>${S.rv.map(r=>`<p><b>${r.name}</b> (${r.areas.map(a=>AREAS[a]).join(", ")}) &middot; reputation ${r.rep}<br><span class="dim">${r.hint}</span></p>`).join("")}</details>`;
+ }else if(scr==="quote"){
+  const rate=c.rescue?C.rescueRate:C.rate;
+  $.innerHTML=bar()+`<h2>${c.job.n} &middot; ${AREAS[c.area]}</h2>
+  <p>If all goes well: <b>${c.plan} days</b>${c.pen?` &middot; <span class="orange">late penalty $${C.latePen}/day</span>`:""}</p>
+  ${c.rescue?`<p class="orange">A rescue job: no rivals bidding. Price the real time.</p>`:""}
+  ${townLog(c.job.n)}
+  <p class="dim" style="text-align:center;margin-bottom:0">Your estimate</p>
+  <div class="quote"><button class="step" data-a="dn" aria-label="Lower estimate by half a day">&minus;</button>
+  <output aria-label="Your estimate in days">${c.q} days</output>
+  <button class="step" data-a="up" aria-label="Raise estimate by half a day">+</button></div>
+  <p style="text-align:center">Your quote: <b class="gold">${money(rate*c.q)}</b> <span class="dim">(${pc(c.q/c.plan)} on plan)</span></p>
+  ${c.rescue?"":`<label class="ploy"><input type="checkbox" data-a="ploy" ${c.ploy?"checked":""}> I'm bidding low on purpose (a ploy), and I know what it may cost.</label>`}
+  <button class="go" data-a="send">Send quote</button>`;
+ }else if(scr==="result"){
+  const r=S.last;
+  let body;
+  if(r.won){
+   body=`<h2 class="good">${r.rescue?"You finished the rescue job.":"You got the job."}</h2>
+   <p>Your estimate: ${r.q} days &middot; It took: <b class="gold">${r.actual} days</b></p>
+   <ul>${(r.ev.length?r.ev:["nothing went wrong"]).map(e=>`<li>${e}</li>`).join("")}</ul>
+   <table><tr><td>Paid</td><td class="good">${money(r.revenue)}</td></tr>
+   <tr><td>Days on the job (${r.actual} &times; $${C.work})</td><td class="bad">${money(-r.workCost)}</td></tr>
+   ${r.pen?`<tr><td>Late penalty</td><td class="bad">${money(-r.pen)}</td></tr>`:""}
+   <tr><td>Overhead while you worked (${r.actual} &times; $${C.overhead})</td><td class="bad">${money(-r.ovh)}</td></tr>
+   <tr><td><b>This job made</b></td><td class="${r.profit<0?"bad":"good"}"><b>${money(r.profit)}</b></td></tr></table>
+   <p class="${r.dRep>0?"good":"bad"}">${r.late>0?`You ran ${r.late} day${r.late===1?"":"s"} over your estimate.`:"On time."} Reputation ${r.dRep>0?"+":""}${r.dRep}.</p>`;
+  }else{
+   body=`<h2 class="bad">${r.winner[0].toUpperCase()+r.winner.slice(1)} took it.</h2>
+   <p>Your quote: ${money(C.rate*r.q)} &middot; ${r.winner}'s quote: ${money(r.winQ)}</p>
+   <p class="dim">All bids: ${r.bids.map(b=>b.name+" "+money(b.q)).join(", ")}</p>
+   <p>It took ${r.winner} <b class="gold">${r.actual} days</b> (plan ${r.plan}). It goes in the town log.</p>
+   <p class="bad">A lost job isn't zero. Two days chasing work: ${money(r.profit)} in overhead.</p>`;
+  }
+  $.innerHTML=bar()+body+`<button class="go" data-a="next">${S.day>=C.days?"End of season":"Next morning"}</button>`;
+ }else if(scr==="sum"){
+  const won=S.jobs.filter(j=>j.won&&!j.rescue),bid=S.jobs.filter(j=>!j.rescue);
+  // the autopsy: grade the call (estimate against the town's record at the time) apart from the result
+  const box={gg:0,gb:0,bg:0,bb:0};
+  S.jobs.filter(j=>j.won&&!j.rescue).forEach(j=>{
+   const good=j.ploy||(j.fair&&Math.abs(j.q/j.fair-1)<=0.15);
+   const res=j.profit>=0;
+   box[(good?"g":"b")+(res?"g":"b")]++;
+  });
+  const lenny=S.rv.find(r=>r.walkOff)||{walked:0};
+  $.innerHTML=`<h2>End of season</h2>
+  <p class="${S.cash<0?"bad":"good"}">Cash: <b>${money(S.cash)}</b> &middot; <span class="blue">Reputation ${S.rep}</span></p>
+  <p>Jobs bid: ${bid.length} &middot; Jobs you got: ${won.length} &middot; Rescue jobs: ${S.jobs.filter(j=>j.rescue).length}</p>
+  <p>Days idle or chasing work: <b class="orange">${S.idle}</b> &middot; Overhead paid all season: <b class="bad">${money(-S.ovh)}</b></p>
+  <h3>Your rivals' seasons</h3>
+  <table><tr><th>rival</th><th>jobs</th><th>ran late</th><th>reputation</th><th>made on jobs</th></tr>
+  ${S.rv.map(r=>`<tr><td>${r.name}</td><td>${r.wins}</td><td>${r.late}</td><td>${r.rep}</td><td class="${r.cash<0?"bad":"good"}">${money(r.cash)}</td></tr>`).join("")}</table>
+  ${lenny.walked?`<p class="orange">${lenny.name} walked off ${lenny.walked} job${lenny.walked===1?"":"s"}. The fairy tale got him the work. Did it pay?</p>`:""}
+  <h3>The autopsy: the call versus the result</h3>
+  <p class="dim">Jobs you bid for and got. A good call: your estimate within 15% of what the town's record said, or a low bid you chose on purpose.</p>
+  <div class="boxes"><div><b class="good">Good call, good result</b><br>${box.gg}</div><div><b class="orange">Good call, bad result</b><br>${box.gb}<br><span class="dim">bad luck, not a bad call</span></div>
+  <div><b class="orange">Bad call, good result</b><br>${box.bg}<br><span class="dim">luck you can't count on</span></div><div><b class="bad">Bad call, bad result</b><br>${box.bb}</div></div>
+  <button class="go" data-a="deb">Debrief</button>`;
+ }else{
+  $.innerHTML=`<h2>Debrief</h2><ol>
+  <li>What did you expect?</li><li>What actually happened?</li><li>Why the gap?</li><li>What do you change?</li>
+  <li>Which rival did you read right, and which one fooled you?</li>
+  <li>What does this game get wrong about real life?</li></ol>
+  <p class="dim">Real tradespeople also buy materials, hire help, market themselves, and have friends in the trade. Those come in later versions.</p>
+  <p>Next time you quote, find the last three jobs like it first. Then ask: can my rival's price be real?</p>
+  <p class="gold"><b>Size it up.</b></p>
+  <button class="go" data-a="start">Play another season</button>`;
+ }
+}
+// the fair estimate at quote time: the plan times the town's record for this kind of job
+function fairNow(c){
+ const same=S.town.filter(x=>x.t===c.job.n).slice(-3),l=same.length?same:S.town.slice(-3);
+ return c.plan*l.reduce((a,x)=>a+x.took,0)/l.reduce((a,x)=>a+x.plan,0);
+}
+function act(a){
+ const c=S&&S.cur;
+ if(a==="start")newGame();
+ else if(a.startsWith("pick")){choose(+a.slice(4))}
+ else if(a==="skip")skip();
+ else if(a==="up"&&scr==="quote"){c.q=Math.min(30,c.q+0.5);draw();focusQ()}
+ else if(a==="dn"&&scr==="quote"){c.q=Math.max(0.5,c.q-0.5);draw();focusQ()}
+ else if(a==="up1"&&scr==="quote"){c.q=Math.min(30,c.q+1);draw();focusQ()}
+ else if(a==="dn1"&&scr==="quote"){c.q=Math.max(0.5,c.q-1);draw();focusQ()}
+ else if(a==="ploy"){c.ploy=!c.ploy}
+ else if(a==="send"){c.fair=fairNow(c);send()}
+ else if(a==="next")newOffers();
+ else if(a==="deb")go("deb");
+}
+function focusQ(){const b=$.querySelector('[data-a="send"]');if(b)b.focus({preventScroll:true})}
+$.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b)act(b.dataset.a)});
+document.addEventListener("keydown",e=>{
+ if(scr==="quote"){if(e.key==="ArrowRight"){e.preventDefault();act("up")}
+  if(e.key==="ArrowLeft"){e.preventDefault();act("dn")}
+  if(e.key==="ArrowUp"){e.preventDefault();act("up1")}
+  if(e.key==="ArrowDown"){e.preventDefault();act("dn1")}}
+});
+draw();
+</script>
+</body>
+</html>
