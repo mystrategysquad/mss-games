@@ -3,7 +3,7 @@ version 16
 __lua__
 -- eight shocks
 -- a micro-game about stress-testing
--- a plan. my strategy squad, ep 16
+-- a plan. my strategy squad, season 2
 -- code written with claude, an ai
 -- assistant, and edited and tested
 -- by andrew david roberts
@@ -11,7 +11,7 @@ __lua__
 -- art, sound, text: cc by 4.0
 -- the my strategy squad name and
 -- logo are not covered
--- the five cushions are episode 14's
+-- the five cushions are season 2's
 -- five ways to build resilience
 
 -- tuning: same numbers as the
