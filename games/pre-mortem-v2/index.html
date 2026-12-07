@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pre-Mortem v2 | My Strategy Squad</title>
+<!--
+  Pre-Mortem, version 2 (beta): a game about imagining failure before it happens.
+  My Strategy Squad, Episode 7: It'll Be Different for Us. The pre-mortem is Gary Klein's technique.
+  New in v2 (Dec 7, 2026, from Andrew's play-through): new title screen, step-by-step instructions with a worked
+  example, a "what to do now" box on every screen, dollar amounts shown for every choice, the launch played out
+  week by week, a results screen that compares your plan with launching blind, and Back, Menu and help on every
+  screen (Esc and the browser's Back button work too). Same game model as v1, which was balance-tested in simulation.
+  Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts.
+  Code: MIT license. Art, sound and text: CC BY 4.0.
+  The My Strategy Squad name and logo are not covered by these licenses.
+-->
+<style>
+:root{--bg:#1d2b53;--panel:#14203f;--ink:#fff1e8;--dim:#c2c3c7;--gold:#ffec27;--good:#00e436;--bad:#ff6b6b;--blue:#29adff;--orange:#ffa300}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Courier New",ui-monospace,monospace}
+body{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+main{max-width:38rem;margin:0 auto;border:4px solid var(--ink);background:var(--panel);padding:16px}
+h1{font-size:1.45rem;margin:0 0 4px;color:var(--gold)}
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--gold)}
+h3{font-size:1rem;margin:14px 0 4px;color:var(--blue)}
+p{margin:6px 0}
+.dim{color:var(--dim)}.good{color:var(--good)}.bad{color:var(--bad)}.blue{color:var(--blue)}.gold{color:var(--gold)}.orange{color:var(--orange)}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bar{border-bottom:2px solid var(--dim);padding-bottom:6px;margin-bottom:8px;font-size:.92rem}
+.card{border:2px dashed var(--blue);padding:10px;margin:8px 0}
+.card.on{border-style:solid;border-color:var(--good)}
+.now{border:2px solid var(--orange);padding:8px 10px;margin:8px 0 12px}
+.now b{color:var(--orange)}
+.steps{display:flex;gap:4px;margin:0 0 10px;font-size:.78rem;flex-wrap:wrap}
+.steps span{border:2px solid #3b4b7a;padding:2px 6px;color:var(--dim)}
+.steps span.done{border-color:var(--good);color:var(--good)}
+.steps span.here{border-color:var(--gold);color:var(--gold)}
+.ex{border-left:4px solid var(--blue);padding:4px 10px;margin:8px 0;font-size:.92rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{padding:3px 4px;border-bottom:1px solid #3b4b7a;text-align:left}
+button{font:inherit;color:var(--bg);background:var(--ink);border:3px solid var(--ink);padding:10px 14px;min-height:48px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:hover:not(:disabled),button:focus-visible{background:var(--gold);border-color:var(--gold);outline:none}
+button.alt{background:transparent;color:var(--ink)}
+button.alt:hover:not(:disabled),button.alt:focus-visible{color:var(--bg)}
+.go{display:block;width:100%;margin-top:10px;font-weight:bold}
+.sel{display:block;width:100%;margin-top:8px;text-align:left}
+ul,ol{margin:6px 0;padding-left:1.2rem}
+nav.top{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px}
+nav.top button{min-height:40px;padding:6px 10px;font-size:.85rem}
+.titlebox{text-align:center;padding:18px 6px 8px}
+.titlebox h1{font-size:2.6rem;line-height:1.05;margin:6px 0 8px;letter-spacing:.06em}
+.titlebox .sub{color:var(--blue);margin:0 0 10px}
+.titlebox .tag{font-size:1.05rem;margin:10px 0 4px}
+.pixels{display:flex;justify-content:center;gap:6px;margin:6px 0}
+.pixels i{display:block;width:14px;height:14px}
+.credit{text-align:center;font-size:.85rem;color:var(--dim);border-top:2px solid var(--dim);margin-top:16px;padding-top:10px}
+.credit a{color:var(--blue)}
+.menu button{display:block;width:100%;margin-top:10px}
+.meter{height:14px;border:2px solid var(--dim);margin:4px 0 10px;position:relative}
+.meter i{display:block;height:100%;background:var(--good)}
+.meter i.low{background:var(--bad)}
+footer{max-width:38rem;margin:10px auto 0;font-size:.8rem;color:var(--dim);text-align:center}
+</style>
+<link rel="stylesheet" href="https://use.typekit.net/wyx7llq.css">
+<link rel="stylesheet" href="../../assets/mss.css">
+<!-- Google Analytics (My Strategy Squad): counts visits only; no ads, no personal data sold -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-QD59CEME8E"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-QD59CEME8E');</script>
+</head>
+<body>
+<main id="app" aria-live="polite"><noscript>This game needs JavaScript.</noscript></main>
+<footer>My Strategy Squad &middot; Strategizing skills, without the suits. &middot; Episode 7: It'll Be Different for Us<br>The pre-mortem is Gary Klein's technique.<br>Version 2 (beta). Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts. Code: MIT. Art and text: CC BY 4.0.</footer>
+<script>
+// ---- core model (unchanged from v1, which was balance-tested in simulation) ----
+const G={weeks:8,start:100,forecast:20,inc:14,incSd:6,ramp:1,delay:14,prep:14,keep:0.3,spiralBelow:40,spiral:15,pause:15,live:5,obvious:2};
+const RISKS=["A key person leaves","Cash runs short","Customers don't come","A supplier lets you down","A rule changes","A rival copies you","A bad review spreads","You burn out"];
+const SIZES=[{n:"small",c:25,p:0.3},{n:"medium",c:40,p:0.4},{n:"large",c:60,p:0.3}];
+const TRIPS=[0,70,50,30];
+function shuffle(rng,a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function gauss(rng){let u=0;for(let i=0;i<6;i++)u+=rng();return (u-3)*Math.sqrt(2)}
+function pickSize(rng){const r=rng();return r<0.3?SIZES[0]:r<0.7?SIZES[1]:SIZES[2]}
+function newGame(rng){
+ const ids=shuffle(rng,[0,1,2,3,4,5,6,7]).slice(0,G.live);
+ const live=ids.map(id=>{const z=pickSize(rng);return {id,size:z.n,cost:z.c,week:2+Math.floor(rng()*7)}});
+ const obvious=shuffle(rng,live.map((_,i)=>i)).slice(0,G.obvious);
+ const incomes=[];for(let w=0;w<G.weeks;w++)incomes.push(Math.max(0,Math.round(G.inc+gauss(rng)*G.incSd)));
+ return {live,obvious,incomes};
+}
+// plan: {pm:boolean, prep:Set of live indexes, trip:number}
+function run(g,plan){
+ let cash=G.start-(plan.pm?G.delay:0);cash-=G.prep*plan.prep.size;
+ const log=[];let stopped=false;
+ for(let w=1;w<=G.weeks;w++){
+  let inc=g.incomes[w-1]+Math.round((G.ramp||0)*(w-1)),ev=[],dmg=0;
+  g.live.forEach((r,i)=>{if(r.week===w){const prepared=plan.prep.has(i);const d=Math.round(r.cost*(prepared?G.keep:1));dmg+=d;ev.push({i,d,prepared})}});
+  cash+=inc-dmg;let sp=0;
+  if(cash<G.spiralBelow){cash-=G.spiral;sp=G.spiral}
+  let trip=false;
+  if(plan.trip>0&&cash<=plan.trip){trip=true;cash-=G.pause}
+  log.push({w,inc,ev,sp,cash,trip});
+  if(trip){stopped=true;break}
+ }
+ return {cash,log,stopped};
+}
+
+// ---- screens and navigation ----
+const $=document.getElementById("app");
+let g=null,plan=null,out=null,scr="title",hist=[],shown=0,seenAll=false;
+const FORECAST=G.start+G.forecast*G.weeks;
+const KEEP=Math.round((1-G.keep)*100);
+const visible=()=>plan.pm?g.live.map((_,i)=>i):g.obvious;
+const cashAfter=()=>G.start-(plan.pm?G.delay:0)-G.prep*plan.prep.size;
+const tripOk=t=>t===0||t<cashAfter();
+const m=v=>(v<0?"-$":"$")+Math.abs(v);
+const live=()=>g&&plan&&scr!=="title";
+
+function go(s,push){
+ if(push&&scr!==s){hist.push(scr);try{history.pushState({pm:hist.length},"")}catch(e){}}
+ scr=s;draw();focusH();
+}
+function focusH(){const h=$.querySelector("h2,h1");if(h){h.setAttribute("tabindex","-1");h.focus({preventScroll:true})}window.scrollTo(0,0)}
+function back(){
+ if(hist.length){scr=hist.pop();draw();focusH();return}
+ const prev={brief:"title",risks:"brief",trip:"risks",end:"run",quit:"title"}[scr];
+ if(prev)go(prev);else if(scr==="run"){if(shown>=out.log.length)go("end")}else if(scr!=="title")go("title");
+}
+function navTop(){
+ const lockBack=scr==="run"&&shown<out.log.length;
+ return `<nav class="top" aria-label="Game menu"><button class="alt" data-a="back" ${lockBack?"disabled":""}>&#9664; Back</button>
+ <button class="alt" data-a="i-howto">How to play</button><button class="alt" data-a="i-words">Words</button><button class="alt" data-a="menu">Menu</button></nav>`;
+}
+function steps(n){
+ const s=["1 Look","2 Prepare","3 Tripwire","4 Launch","5 Results"];
+ return `<div class="steps" aria-label="Step ${n} of 5">${s.map((t,i)=>`<span class="${i+1<n?"done":i+1===n?"here":""}">${t}</span>`).join("")}</div>`;
+}
+const nowBox=t=>`<div class="now"><b>What to do now:</b> ${t}</div>`;
+function meter(c){const pct=Math.max(0,Math.min(100,c/FORECAST*100));return `<div class="meter" aria-hidden="true"><i class="${c<G.spiralBelow?"low":""}" style="width:${pct}%"></i></div>`}
+
+function draw(){
+ if(scr==="title"){
+  const going=!!(g&&plan);
+  $.innerHTML=`<div class="titlebox">
+  <div class="pixels" aria-hidden="true"><i style="background:var(--mss-blue,#01C2FE)"></i><i style="background:var(--mss-purple,#FF25FF)"></i><i style="background:var(--mss-lava-orange,#EF8E00)"></i><i style="background:var(--mss-lava-red,#E54E1B)"></i></div>
+  <p class="dim" style="margin:0">A My Strategy Squad game</p>
+  <h1>PRE-MORTEM</h1>
+  <p class="sub">Imagine it failed. Then ask why. &middot; version 2 (beta)</p>
+  <p class="tag">Find the dangers before they find you.</p>
+  <p class="dim">One launch. ${G.weeks} weeks. ${G.live} hidden dangers. About five minutes.</p></div>
+  <div class="menu">
+  ${going?`<button class="go" data-a="resume">Back to your launch plan</button>`:""}
+  <button class="go${going?" alt":""}" data-a="start">${going?"Start a new launch":"Start"}</button>
+  <button class="go alt" data-a="i-howto">How to play (two minutes)</button>
+  <button class="go alt" data-a="i-words">Words used in this game</button></div>
+  <div class="credit">A free game from <b>My Strategy Squad</b>: strategizing skills, without the suits.<br>
+  Episode 7: It'll Be Different for Us &middot; the pre-mortem is Gary Klein's technique<br>
+  <a href="../../">More games at play.mystrategysquad.com</a> &middot; <a href="https://podcast.mystrategysquad.com">The podcast</a></div>`;
+ }else if(scr==="howto"){
+  $.innerHTML=navTop()+`<h2>How to play</h2>
+  <p><b>The story.</b> You're launching a new service. You have <b>$${G.start}</b>. It brings in about <b>$${G.inc} a week</b>, a little more each week. The game lasts <b>${G.weeks} weeks</b>. The aim: end with as much cash as you can.</p>
+  <p><b>The forecast</b> says you'll end with <b>$${FORECAST}</b>. That's the hopeful guess, if nothing goes wrong. Something will.</p>
+  <p><b>The dangers.</b> ${G.live} things will go wrong during the launch: a key person leaves, a supplier lets you down, and so on. Each one hits in a set week and takes money: <b>small $25, medium $40, large $60</b>. At the start you can't see them all.</p>
+  <h3>Your turn has four steps</h3>
+  <ol>
+  <li><b>Look.</b> Choose how much to look before you launch.<br><span class="dim"><b>Launch now:</b> free, but you only see the ${G.obvious} most obvious dangers.<br><b>Run a pre-mortem:</b> costs $${G.delay} (the delay), but you see all ${G.live}. A pre-mortem means imagining it's a year from now and the launch failed, then asking why.</span></li>
+  <li><b>Prepare.</b> For any danger you can see, you can pay <b>$${G.prep}</b> now so it hurts ${KEEP}% less when it hits.</li>
+  <li><b>Set a tripwire.</b> Pick a cash level that means "stop and rethink". If your cash falls to it at the end of a week, the launch stops. Stopping costs $${G.pause}, but nothing else can hit you. Or choose no tripwire.</li>
+  <li><b>Launch.</b> Watch the ${G.weeks} weeks play out, one at a time.</li>
+  </ol>
+  <p><b>Watch out for the debt spiral.</b> Any week your cash ends below <b>$${G.spiralBelow}</b>, you have to borrow, and that costs another $${G.spiral}. Keep a cushion.</p>
+  <h3>A worked example</h3>
+  <div class="ex">You see "A supplier lets you down: large, $60, around week 5".<br>
+  Prepare (pay $${G.prep} now) and in week 5 it costs <b>$${Math.round(60*G.keep)}</b> instead of $60. You saved $${60-Math.round(60*G.keep)-G.prep} overall.<br>
+  Don't prepare, and week 5 takes $60. If that drops you below $${G.spiralBelow}, the spiral takes $${G.spiral} more.</div>
+  <p class="dim">There's no single right answer. The results screen shows how your plan did against launching blind with the same dangers.</p>
+  <button class="go" data-a="back">Back</button>`;
+ }else if(scr==="words"){
+  $.innerHTML=navTop()+`<h2>Words used in this game</h2><ul>
+  <li><b>Forecast:</b> the hopeful guess of how it will go.</li>
+  <li><b>Danger:</b> something that could go wrong, and what it would cost.</li>
+  <li><b>Pre-mortem:</b> imagining a project has already failed, to find out why before it happens. The opposite of a post-mortem.</li>
+  <li><b>Prepare:</b> spend a little now so a danger hurts less later.</li>
+  <li><b>Tripwire:</b> a line you set in advance that tells you when to stop and rethink: a number, a date, and what you'll do.</li>
+  <li><b>Debt spiral:</b> when low cash forces you to borrow, and borrowing makes cash lower still.</li></ul>
+  <button class="go" data-a="back">Back</button>`;
+ }else if(scr==="quit"){
+  $.innerHTML=navTop()+`<h2>Start a new launch?</h2><p>Your current plan is lost, and a new set of dangers is dealt.</p>
+  <button class="go" data-a="start">Yes, start a new launch</button><button class="go alt" data-a="back">No, go back</button>`;
+ }else if(scr==="brief"){
+  $.innerHTML=navTop()+steps(1)+`<h2>Your launch</h2>
+  <div class="row bar"><span>Cash <b class="gold">$${G.start}</b></span><span>${G.weeks} weeks</span><span>Forecast <b class="gold">$${FORECAST}</b></span></div>
+  <p>Everyone on the team feels good about the forecast. But ${G.live} things are going to go wrong, and right now you can only see some of them.</p>
+  ${nowBox("choose how much to look before you launch.")}
+  <button class="go" data-a="now" ${seenAll?"disabled":""}>Launch now (free)</button>
+  <p class="dim">${seenAll?"You've already imagined the failure. You can't unsee it.":`You see only the ${G.obvious} most obvious dangers.`}</p>
+  <button class="go" data-a="pm">Run a pre-mortem (costs $${G.delay})</button>
+  <p class="dim">Imagine it's a year from now and the launch failed. Why? You see all ${G.live} dangers before you start.</p>`;
+ }else if(scr==="risks"){
+  const v=visible();
+  $.innerHTML=navTop()+steps(2)+`<h2>${plan.pm?"It's a year from now. It failed. Why?":"The dangers you can see"}</h2>
+  <p class="dim">${plan.pm?`The pre-mortem brought out all ${G.live} dangers.`:`Only the ${G.obvious} obvious ones. ${G.live-G.obvious} more are hidden.`}</p>
+  ${nowBox(`choose which dangers to prepare for. Each costs $${G.prep} now and cuts its damage by ${KEEP}%. Keep your cash above $${G.spiralBelow} or the debt spiral starts. Then set your tripwire.`)}
+  ${v.map(i=>{const r=g.live[i],on=plan.prep.has(i),cut=Math.round(r.cost*G.keep);return `<div class="card ${on?"on":""}"><p><b>${RISKS[r.id]}</b> &middot; around week ${r.week}</p>
+   <p>${r.size[0].toUpperCase()+r.size.slice(1)}: costs <b class="bad">$${r.cost}</b> when it hits.${on?` Prepared: it will cost <b class="good">$${cut}</b>.`:` Prepared, it would cost $${cut}.`}</p>
+   <button class="sel" data-a="t${i}" aria-pressed="${on}">${on?"Prepared (paid $"+G.prep+"). Tap to undo.":"Prepare for it (pay $"+G.prep+")"}</button></div>`}).join("")}
+  <p>Cash at launch: <b class="${cashAfter()<G.spiralBelow?"bad":"gold"}">${m(cashAfter())}</b>${plan.pm?` <span class="dim">($${G.start} &minus; $${G.delay} pre-mortem${plan.prep.size?` &minus; $${G.prep*plan.prep.size} preparing`:""})</span>`:plan.prep.size?` <span class="dim">($${G.start} &minus; $${G.prep*plan.prep.size} preparing)</span>`:""}</p>
+  ${cashAfter()<G.spiralBelow?`<p class="bad">Careful: you'd start below $${G.spiralBelow}, inside the debt spiral.</p>`:""}
+  <button class="go" data-a="trip">Next: set your tripwire</button>`;
+ }else if(scr==="trip"){
+  $.innerHTML=navTop()+steps(3)+`<h2>Set your tripwire</h2>
+  <p>A tripwire is a line you set <b>before</b> you start, while you're calm. If your cash falls to it at the end of a week, you stop and rethink. Stopping costs $${G.pause}, but no more dangers can hit you.</p>
+  <p class="dim">Too high and you may stop a launch that would have recovered. None at all and you ride every hit, spiral included.</p>
+  ${nowBox(`pick one. You launch with ${m(cashAfter())}, so the line has to sit below that. Picking one launches straight away.`)}
+  ${TRIPS.map(t=>`<button class="sel" data-a="w${t}" ${tripOk(t)?"":"disabled"}>${t===0?"No tripwire. I'll see it through.":"Stop and rethink if cash falls to $"+t+(tripOk(t)?"":" (too high: you're already there)")}</button>`).join("")}`;
+ }else if(scr==="run"){
+  const o=out,l=o.log.slice(0,shown),cur=l.length?l[l.length-1].cash:cashAfter(),done=shown>=o.log.length;
+  $.innerHTML=navTop()+steps(4)+`<h2>The launch: ${shown===0?"ready":"week "+shown+" of "+G.weeks}</h2>
+  <div class="row bar"><span>Cash <b class="${cur<G.spiralBelow?"bad":"gold"}">${m(cur)}</b></span><span>Tripwire ${plan.trip?"$"+plan.trip:"none"}</span><span>Spiral below $${G.spiralBelow}</span></div>${meter(cur)}
+  ${l.length?`<table><tr><th>Wk</th><th>In</th><th>What happened</th><th>Cash</th></tr>
+  ${l.map(x=>`<tr><td>${x.w}</td><td class="good">+${x.inc}</td><td>${[...x.ev.map(e=>`<span class="${e.prepared?"gold":"bad"}">&minus;${e.d} ${RISKS[g.live[e.i].id].toLowerCase()}${e.prepared?" (prepared)":visible().includes(e.i)?"":" (you never saw it)"}</span>`),x.sp?`<span class="bad">debt spiral &minus;${x.sp}</span>`:"",x.trip?`<span class="blue">TRIPWIRE: stop and rethink (&minus;${G.pause})</span>`:""].filter(Boolean).join("<br>")||"a quiet week"}</td><td class="${x.cash<G.spiralBelow?"bad":""}">${m(x.cash)}</td></tr>`).join("")}</table>`:`<p>You launch with ${m(cashAfter())}.</p>`}
+  ${done?`${nowBox(o.stopped?`your tripwire stopped the launch in week ${o.log.length}. See how your plan did.`:"the launch is over. See how your plan did.")}<button class="go" data-a="end">See results</button>`:
+  `${nowBox("play the next week.")}<button class="go" data-a="week">Play week ${shown+1}</button><button class="go alt" data-a="all">Play the rest at once</button>`}`;
+ }else if(scr==="end"){
+  const o=out,last=o.log.length;
+  const blind=run(g,{pm:false,prep:new Set(),trip:0});
+  const diff=o.cash-blind.cash;
+  $.innerHTML=navTop()+steps(5)+`<h2>Results</h2>
+  <p>The forecast said <b class="gold">$${FORECAST}</b>. You ended with <b class="${o.cash<0?"bad":"good"}">${m(o.cash)}</b>.</p>
+  <p class="blue">${o.stopped?"Your tripwire stopped the launch in week "+last+".":"You saw it through all "+G.weeks+" weeks."}</p>
+  <h3>Against launching blind</h3>
+  <p>Same dangers, but no pre-mortem, no preparing and no tripwire: you'd have ended with <b>${m(blind.cash)}</b>.</p>
+  <p class="${diff>0?"good":diff<0?"bad":""}"><b>${diff>0?`Your plan was worth ${m(diff)}.`:diff<0?`Launching blind would have done ${m(-diff)} better this time.`:"It came out the same."}</b>${diff<0?` <span class="dim">That happens: some launches get lucky. A good plan is one that holds up across many launches, not just this one.</span>`:""}</p>
+  <h3>What was hiding</h3>
+  ${g.live.map((r,i)=>{const seen=visible().includes(i),hit=o.log.some(l=>l.ev.some(e=>e.i===i)),pre=plan.prep.has(i);
+   const st=!seen?(hit?`<span class="bad">not seen, and it hit</span>`:"not seen"):hit?(pre?`<span class="good">prepared, and it hit for less</span>`:`<span class="bad">seen but not prepared, and it hit</span>`):(o.stopped&&r.week>last?"never arrived; you had stopped":"seen");
+   return `<p>${RISKS[r.id]} (week ${r.week}, $${r.cost}): ${st}</p>`}).join("")}
+  <h3>Debrief</h3>
+  <ol><li>What did we expect?</li><li>What actually happened?</li><li>Why the gap?</li><li>What do we change?</li><li>What does this game get wrong about real life?</li></ol>
+  <p>One more: did your tripwire help, or stop you too early?</p>
+  <p class="dim">Here the dangers come from a short list of eight, and imagining failure shows them all. In real life, a pre-mortem surfaces more, not everything.</p>
+  <p><b>Take it home:</b> pick your next big commitment. Imagine it's a year on and it failed. Write five reasons. Prepare for the biggest. Then write one tripwire: a number, a date, and what you'll do.</p>
+  <button class="go" data-a="start">Play again (new dangers)</button><button class="go alt" data-a="title">Title screen</button>`;
+ }
+}
+
+function newLaunch(){g=newGame(Math.random);plan={pm:false,prep:new Set(),trip:0};out=null;shown=0;seenAll=false;hist=[];go("brief")}
+function act(a){
+ if(a==="back"){back();return}
+ if(a==="menu"){go("title",true);return}
+ if(a==="title"){hist=[];if(scr==="end"){g=null;plan=null}go("title");return}
+ if(a==="resume"){if(hist.length)back();else go("brief");return}
+ if(a.startsWith("i-")){go(a.slice(2),true);return}
+ if(a==="start"&&scr==="title"&&g&&plan){go("quit",true);return}
+ if(a==="start"){newLaunch();return}
+ if(a==="now"&&!seenAll){plan.pm=false;plan.prep.clear();go("risks",true)}
+ else if(a==="pm"){if(!plan.pm)plan.prep.clear();plan.pm=true;seenAll=true;go("risks",true)}
+ else if(/^t\d$/.test(a)){const i=+a[1];if(plan.prep.has(i))plan.prep.delete(i);else plan.prep.add(i);draw()}
+ else if(a==="trip")go("trip",true);
+ else if(/^w\d+$/.test(a)&&scr==="trip"&&tripOk(+a.slice(1))){plan.trip=+a.slice(1);out=run(g,plan);shown=0;hist=[];go("run")}
+ else if(a==="week"){shown=Math.min(out.log.length,shown+1);draw()}
+ else if(a==="all"){shown=out.log.length;draw()}
+ else if(a==="end")go("end",true);
+}
+$.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)act(b.dataset.a)});
+window.addEventListener("popstate",()=>back());
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();back()}});
+draw();
+</script>
+</body>
+</html>
