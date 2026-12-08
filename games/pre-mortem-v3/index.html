@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pre-Mortem v3 | My Strategy Squad</title>
+<!--
+  Pre-Mortem, version 3 (beta): a game about running a pre-mortem before a big call.
+  My Strategy Squad. The pre-mortem is Gary Klein's technique (Harvard Business Review, September 2007).
+  v3 (Dec 8, 2026): rebuilt from the ground up. A real plan with its forecast's workings and an outside view, a team
+  who know things, the meeting itself (silent writing, who goes first), strengthening the plan, early warning signs,
+  and a debrief that replays your plan across 500 launches so luck can't pass for skill.
+  Game data and model: model.js (moddable). Code written with Claude, an AI assistant, and edited and tested by
+  Andrew David Roberts. Code: MIT license. Text and data: CC BY 4.0. The My Strategy Squad name and logo are not covered.
+-->
+<style>
+:root{--bg:#1d2b53;--panel:#14203f;--ink:#fff1e8;--dim:#c2c3c7;--gold:#ffec27;--good:#00e436;--bad:#ff6b6b;--blue:#29adff;--orange:#ffa300;--line:#3b4b7a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Courier New",ui-monospace,monospace}
+body{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+main{max-width:44rem;margin:0 auto;border:4px solid var(--ink);background:var(--panel);padding:16px}
+h1{font-size:1.45rem;margin:0 0 4px;color:var(--gold)}
+h2{font-size:1.2rem;margin:0 0 8px;color:var(--gold)}
+h3{font-size:1rem;margin:16px 0 6px;color:var(--blue)}
+p{margin:6px 0}
+.dim{color:var(--dim)}.good{color:var(--good)}.bad{color:var(--bad)}.blue{color:var(--blue)}.gold{color:var(--gold)}.orange{color:var(--orange)}
+.small{font-size:.85rem}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bar{border-bottom:2px solid var(--dim);padding-bottom:6px;margin-bottom:10px;font-size:.92rem}
+.card{border:2px solid var(--line);padding:10px;margin:8px 0}
+.card.hot{border-color:var(--orange)}
+.say{border-left:4px solid var(--blue);padding:6px 10px;margin:10px 0}
+.say b{color:var(--blue)}
+.now{border:2px solid var(--orange);padding:8px 10px;margin:8px 0 12px}
+.now b{color:var(--orange)}
+.steps{display:flex;gap:4px;margin:0 0 10px;font-size:.74rem;flex-wrap:wrap}
+.steps span{border:2px solid var(--line);padding:2px 6px;color:var(--dim)}
+.steps span.done{border-color:var(--good);color:var(--good)}
+.steps span.here{border-color:var(--gold);color:var(--gold)}
+table{width:100%;border-collapse:collapse;font-size:.85rem;margin:6px 0}td,th{padding:4px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:normal}
+button{font:inherit;color:var(--bg);background:var(--ink);border:3px solid var(--ink);padding:10px 14px;min-height:46px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:hover:not(:disabled),button:focus-visible{background:var(--gold);border-color:var(--gold);outline:none}
+button.alt{background:transparent;color:var(--ink)}
+button.alt:hover:not(:disabled),button.alt:focus-visible{color:var(--bg)}
+.go{display:block;width:100%;margin-top:10px;font-weight:bold}
+.opt{display:block;width:100%;text-align:left;margin-top:6px;font-weight:normal}
+.opt.on{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts button{min-height:38px;padding:6px 8px;font-size:.82rem}
+.acts button.on{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+select{font:inherit;font-size:.85rem;padding:6px;background:var(--ink);color:var(--bg);border:2px solid var(--ink)}
+nav.top{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px}
+nav.top button{min-height:38px;padding:5px 9px;font-size:.82rem}
+.titlebox{text-align:center;padding:18px 6px 8px}
+.titlebox h1{font-size:2.5rem;line-height:1.05;margin:6px 0 8px;letter-spacing:.06em}
+.titlebox .sub{color:var(--blue);margin:0 0 10px}
+.pixels{display:flex;justify-content:center;gap:6px;margin:6px 0}
+.pixels i{display:block;width:14px;height:14px}
+.credit{text-align:center;font-size:.85rem;color:var(--dim);border-top:2px solid var(--dim);margin-top:16px;padding-top:10px}
+.credit a,.src a{color:var(--blue)}
+.menu button{display:block;width:100%;margin-top:10px}
+.meter{height:12px;border:2px solid var(--dim);margin:4px 0 10px}
+.meter i{display:block;height:100%;background:var(--good)}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.boxes div{border:2px solid var(--line);padding:8px;font-size:.85rem;color:var(--dim)}
+.boxes div.you{border-color:var(--gold);color:var(--ink)}
+.tag{display:inline-block;border:1px solid var(--dim);padding:0 5px;font-size:.75rem;margin-left:4px;color:var(--dim)}
+footer{max-width:44rem;margin:10px auto 0;font-size:.8rem;color:var(--dim);text-align:center}
+</style>
+<link rel="stylesheet" href="https://use.typekit.net/wyx7llq.css">
+<link rel="stylesheet" href="../../assets/mss.css">
+<!-- Google Analytics (My Strategy Squad): counts visits only; no ads, no personal data sold -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-QD59CEME8E"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-QD59CEME8E');</script>
+<script src="model.js"></script>
+</head>
+<body>
+<main id="app" aria-live="polite"><noscript>This game needs JavaScript.</noscript></main>
+<footer>My Strategy Squad &middot; Strategizing skills, without the suits.<br>The pre-mortem is Gary Klein's technique. Version 3 (beta).<br>Code written with Claude, an AI assistant, and edited and tested by Andrew David Roberts. Code: MIT. Text and data: CC BY 4.0.</footer>
+<script>
+const C=PM.C, T=PM.TEAM, $=document.getElementById("app");
+const m=v=>(v<0?"−$":"$")+Math.abs(Math.round(v)).toLocaleString("en-US");
+const LV=["low","medium","high"];
+let G=null, scr="title", hist=[], replays=null;
+
+function newGame(){
+ const seed=Math.floor(Math.random()*1e9);
+ const r=PM.rng(seed);
+ G={seed, world:PM.deal(r), meetR:PM.rng(seed^0x5bd1e995), rateR:PM.rng(seed^0x27d4eb2d),
+    plan:{how:null,call:"go",acts:{},watch:{},trip:"none",silent:true,youFirst:true},
+    meet:null, ratings:{}, shownSay:0, decisions:{}, shown:0, out:null, outside:false};
+ replays=null; hist=[]; go("stakes");
+}
+function go(s,push){if(push&&scr!==s){hist.push(scr);try{history.pushState({pm:hist.length},"")}catch(e){}}scr=s;draw();focusH()}
+function focusH(){const h=$.querySelector("h2,h1");if(h){h.setAttribute("tabindex","-1");h.focus({preventScroll:true})}window.scrollTo(0,0)}
+const PRE=["stakes","plan","team","review","setup","meeting","board"];
+function back(){
+ if(hist.length){scr=hist.pop();draw();focusH();return}
+ const prev={stakes:"title",plan:"stakes",team:"plan",review:"team",setup:"review",board:G&&G.plan.how==="premortem"?"setup":"review",results:"launch",howto:"title",sources:"title",quit:"title"}[scr];
+ if(scr==="meeting"||(scr==="board"&&G.plan.how!=="none"))return; // what was said can't be unsaid
+ if(prev)go(prev);
+}
+function nav(){
+ const lock=scr==="meeting"||scr==="launch"||(scr==="board"&&G&&G.meet&&G.plan.how!=="none"&&false);
+ return `<nav class="top" aria-label="Game menu"><button class="alt" data-a="back" ${scr==="meeting"||scr==="launch"||(scr==="board"&&G.plan.how!=="none")?"disabled":""}>&#9664; Back</button>
+ <button class="alt" data-a="i-howto">How to play</button><button class="alt" data-a="i-sources">Where this comes from</button><button class="alt" data-a="menu">Menu</button></nav>`;
+}
+function steps(n){
+ const s=["The plan","The team","The review","Strengthen","Launch","Debrief"];
+ return `<div class="steps">${s.map((t,i)=>`<span class="${i+1<n?"done":i+1===n?"here":""}">${i+1} ${t}</span>`).join("")}</div>`;
+}
+const now=t=>`<div class="now"><b>What to do now:</b> ${t}</div>`;
+const who=id=>id==="imagined"?"Someone":T[id].name;
+
+// ---------- the effects of a danger, in words ----------
+function hitWords(d){
+ const h=PM.hitSize(d), p=[];
+ if(h.cost)p.push(m(h.cost)+" once");
+ if(h.weekly)p.push(m(h.weekly)+" a week from then on");
+ if(h.demand)p.push("about "+h.demand+"% fewer orders from then on");
+ if(h.temp)p.push("about "+h.temp[0]+"% fewer orders for "+(h.temp[1]===1?"a week":h.temp[1]+" weeks"));
+ if(h.marginCut)p.push(m(h.marginCut).replace(".00","")+" less on every order");
+ return p.join(", ");
+}
+
+// ---------- screens ----------
+function draw(){
+ const P=G&&G.plan;
+ if(scr==="title"){
+  const live=G&&!G.out&&scr!=="results";
+  $.innerHTML=`<div class="titlebox">
+  <div class="pixels" aria-hidden="true"><i style="background:var(--mss-blue,#01C2FE)"></i><i style="background:var(--mss-purple,#FF25FF)"></i><i style="background:var(--mss-lava-orange,#EF8E00)"></i><i style="background:var(--mss-lava-red,#E54E1B)"></i></div>
+  <p class="dim" style="margin:0">A My Strategy Squad game</p>
+  <h1>PRE-MORTEM</h1>
+  <p class="sub">Imagine it failed. Then ask why. &middot; version 3 (beta)</p>
+  <p>Your caf&eacute; is about to make a big call: launching lunch delivery. Your team knows things you don't. Will they tell you?</p>
+  <p class="dim">About fifteen minutes. Every game deals a different set of dangers.</p></div>
+  <div class="menu">${live?`<button class="go" data-a="resume">Back to your game</button>`:""}
+  <button class="go${live?" alt":""}" data-a="start">${live?"Start a new game":"Start"}</button>
+  <button class="go alt" data-a="i-howto">How to play</button>
+  <button class="go alt" data-a="i-sources">Where this comes from</button></div>
+  <div class="credit">A free game from <b>My Strategy Squad</b>: strategizing skills, without the suits.<br>
+  The pre-mortem is Gary Klein's technique &middot; Episode 7: It'll Be Different for Us<br>
+  <a href="../../">More games at play.mystrategysquad.com</a> &middot; <a href="https://podcast.mystrategysquad.com">The podcast</a></div>`;
+ }
+ else if(scr==="howto"){
+  $.innerHTML=nav()+`<h2>How to play</h2>
+  <p>You run a small caf&eacute;. You're deciding whether, and how, to launch lunch delivery to the offices nearby. It's a big call: a van lease, a driver, and savings the caf&eacute; also needs for its slow months.</p>
+  <p><b>1. The plan.</b> Read the plan and where its forecast comes from. You can also look at what happened to others who tried the same thing.</p>
+  <p><b>2. The team.</b> Meet the four people who'll make it work. Between them they know a lot about what could go wrong. You can't see what they know.</p>
+  <p><b>3. The review.</b> Choose how to review the plan: no review, a normal kickoff meeting, or a pre-mortem. How you run a pre-mortem changes what people say.</p>
+  <p><b>4. Strengthen the plan.</b> Everything that was said goes on the whiteboard. With limited days and money, decide what to do about each: change the plan, line up a backup, have someone watch for the early sign, or accept it. Then make the big call and write a tripwire.</p>
+  <p><b>5. Launch.</b> Twelve weeks, one at a time. Early signs arrive for the dangers someone is watching.</p>
+  <p><b>6. Debrief.</b> See what happened, and how your decisions hold up across 500 launches with different luck.</p>
+  <p class="dim">There's no single right answer, and some launches get lucky or unlucky. The debrief separates a good decision from a good result.</p>
+  <button class="go" data-a="back">Back</button>`;
+ }
+ else if(scr==="sources"){
+  $.innerHTML=nav()+`<h2>Where this comes from</h2><div class="src">
+  <p><b>The pre-mortem</b> is Gary Klein's technique: <a href="https://hbr.org/2007/09/performing-a-project-premortem">Klein, G. (2007). Performing a project premortem. <i>Harvard Business Review</i>, 85(9), 18&ndash;19.</a> The steps in this game (brief the team, declare the failure, write alone in silence, go round the room starting with the leader, then strengthen the plan) follow that article.</p>
+  <p><b>Prospective hindsight:</b> imagining that an outcome has already happened helps people find more reasons for it. Klein cites Mitchell, D. J., Russo, J. E. and Pennington, N. (1989). Back to the future: Temporal perspective in the explanation of events. <i>Journal of Behavioral Decision Making</i>, 2(1), 25&ndash;38.</p>
+  <p><b>Less overconfidence:</b> in a controlled comparison, the pre-mortem cut people's confidence in a flawed plan more than a standard critique or a list of pros and cons. <a href="https://researchr.org/publication/VeinottKW10">Veinott, B., Klein, G. and Wiggins, S. (2010). Evaluating the effectiveness of the PreMortem technique on plan confidence. <i>Proceedings of ISCRAM</i>.</a></p>
+  <p><b>The engine of optimism:</b> Kahneman, D. (2011). <i>Thinking, Fast and Slow</i>, chapter 24, on the premortem as a defense against overconfident plans.</p>
+  <p><b>The outside view:</b> comparing your plan with what happened to others who tried something similar. Kahneman and Lovallo (1993), \"Timid choices and bold forecasts\", <i>Management Science</i> 39(1).</p>
+  <p class="dim">The caf&eacute;, the team and every number in this game are invented. The effects are simplified so the lesson shows; real meetings and real markets are messier. That's a debrief question, too.</p></div>
+  <button class="go" data-a="back">Back</button>`;
+ }
+ else if(scr==="quit"){
+  $.innerHTML=nav()+`<h2>Start a new game?</h2><p>This game ends here. A new caf&eacute; launch is dealt, with different dangers.</p>
+  <button class="go" data-a="start">Yes, start a new game</button><button class="go alt" data-a="back">No, go back</button>`;
+ }
+ else if(scr==="stakes"){
+  $.innerHTML=nav()+steps(1)+`<h2>The big call</h2>
+  <p>You run a small caf&eacute;. It does steady trade, and you've built up <b>${m(C.savings)}</b> in savings. That money also carries the caf&eacute; through its slow months: if it falls below <b>${m(C.safeFloor)}</b>, you'll be borrowing to pay your own bills.</p>
+  <p>The offices round the corner keep asking about lunch delivery. You've drawn up a plan.</p>
+  <p>Saying yes means signing a <b>six-month van lease</b>, taking on a <b>driver</b> and buying <b>packaging stock</b>. Once you've signed, backing out is costly. That makes it a big call: it shapes where the whole caf&eacute; is heading, it's hard to reverse, and nobody can be sure how it will go.</p>
+  <p>That's exactly when a pre-mortem earns its time.</p>
+  ${now("read the plan before you decide anything.")}
+  <button class="go" data-a="to-plan">See the plan</button>`;
+ }
+ else if(scr==="plan"){
+  const f=PM.forecast({how:"none",call:"go",acts:{}});
+  $.innerHTML=nav()+steps(1)+`<h2>The plan: lunch delivery</h2>
+  <p>Here's the plan, and where each number comes from. Read the right-hand column carefully.</p>
+  <table><tr><th>The plan says</th><th>Figure</th><th>Where it comes from</th></tr>
+  <tr><td>Orders a week</td><td>${C.ramp[0]}, ${C.ramp[1]}, ${C.ramp[2]}, then ${C.ramp[3]}</td><td>38 regulars said they'd order. <span class="orange">What people say, not what they do.</span></td></tr>
+  <tr><td>Each order leaves</td><td>${m(C.margin)}</td><td>Your till records, after food, packaging and the app's fee. <span class="good">Solid.</span></td></tr>
+  <tr><td>Van lease and driver</td><td>${m(C.fixed)} a week</td><td>Quotes in hand. <span class="good">Solid.</span></td></tr>
+  <tr><td>Deposit and packaging</td><td>${m(C.upfront)} up front</td><td>Quotes in hand. <span class="good">Solid.</span></td></tr>
+  <tr><td>How fast it grows</td><td>Full orders from week 4</td><td>"Word will spread." <span class="orange">A guess.</span></td></tr>
+  <tr><td><b>The forecast</b></td><td><b>${m(f.end-C.savings)} ahead</b> after 12 weeks</td><td>The plan's own view: the inside view.</td></tr></table>
+  ${G.outside?`<div class="card hot"><p><b>The outside view</b> (from your supplier's rep and the local business association): of the caf&eacute;s and restaurants nearby that started delivery in the last few years, most had fewer orders than they'd planned, and several stopped within six months. Every one of them had a plan that looked good.</p><p class="dim">That isn't a forecast for you. It's information to weigh.</p></div>`:`<button class="go alt" data-a="outside">Look at the outside view: what happened to others who tried this</button>`}
+  ${now("decide how much you believe the forecast. Then meet the team.")}
+  <button class="go" data-a="to-team">Meet the team</button>`;
+ }
+ else if(scr==="team"){
+  $.innerHTML=nav()+steps(2)+`<h2>The team</h2><p>Four people will make delivery work. Between them, they know a lot about what could go wrong. You can't see what they know. Whether they say it depends on you.</p>
+  ${["rosa","dev","mei","tom"].map(k=>`<div class="card"><p><b>${T[k].name}</b> &middot; ${T[k].role}</p><p class="dim">${T[k].line}</p></div>`).join("")}
+  ${now("everyone has seen the plan. Choose how to review it.")}
+  <button class="go" data-a="to-review">Choose the review</button>`;
+ }
+ else if(scr==="review"){
+  $.innerHTML=nav()+steps(3)+`<h2>How will you review the plan?</h2>
+  <button class="opt" data-a="how-none"><b>No review. Launch.</b><br><span class="small">Free. You'll find out as you go.</span></button>
+  <button class="opt" data-a="how-kickoff"><b>A normal kickoff meeting: "Any concerns?"</b><br><span class="small">Free and quick. People say what feels safe to say.</span></button>
+  <button class="opt" data-a="how-premortem"><b>A pre-mortem</b><br><span class="small">Launch a week later (${m(C.pmDelay)} of lease and wages while you wait). Everyone imagines the delivery service has already failed, and explains why.</span></button>
+  <p class="dim small">Once a meeting has happened, it's happened. You can't go back and hold a different one.</p>`;
+ }
+ else if(scr==="setup"){
+  $.innerHTML=nav()+steps(3)+`<h2>Running the pre-mortem</h2>
+  <p>Klein's method has a few steps that look small and aren't. Two are up to you.</p>
+  <h3>Writing first, or talking first?</h3>
+  <button class="opt ${P.silent?"on":""}" data-a="silent-1">Everyone writes their reasons alone, in silence, for three minutes. Then we share.</button>
+  <button class="opt ${!P.silent?"on":""}" data-a="silent-0">Let's just talk it through.</button>
+  <h3>Who goes first?</h3>
+  <button class="opt ${P.youFirst?"on":""}" data-a="first-1">I go first, with an honest reason about my own part in the failure.</button>
+  <button class="opt ${!P.youFirst?"on":""}" data-a="first-0">Rosa, you've got the most experience. Why don't you start?</button>
+  ${now("set up the meeting, then run it.")}
+  <button class="go" data-a="run-meeting">Run the pre-mortem</button>`;
+ }
+ else if(scr==="meeting"){
+  const M=G.meet, pm=P.how==="premortem", lines=M.said, n=G.shownSay;
+  let open="";
+  if(pm){
+   open=`<div class="say"><b>You:</b> "OK. It's a year from now. Lunch delivery has closed. It failed, badly. ${P.silent?"Take three minutes and write down every reason why. Then we'll go round one at a time.":"Tell me why."}"</div>`;
+   if(P.youFirst)open+=`<div class="say"><b>You:</b> "I'll start. I think I took on too much myself and stopped listening. Who's next?"</div>`;
+   else open+=`<div class="say"><b>You:</b> "Rosa, you start."</div>`;
+  }else open=`<div class="say"><b>You:</b> "That's the plan. Any concerns before we sign the lease?"</div>`;
+  const shown=lines.slice(0,n).map(s=>{const d=PM.byId[s.id];const txt=pm?d.pm:(d.soft||"I just wonder if you're taking on too much yourself.");return `<div class="say"><b>${who(s.by)}:</b> "${txt}"</div>`}).join("");
+  const done=n>=lines.length;
+  $.innerHTML=nav()+steps(3)+`<h2>${pm?"The pre-mortem":"The kickoff meeting"}</h2>${open}${shown}
+  ${!lines.length&&done?`<p class="dim">Nobody raises anything. Everyone nods. "Sounds good," says Tom.</p>`:""}
+  ${done?(pm?`<p class="dim">That's everyone. ${lines.length} reasons on the whiteboard.</p>`:`<p class="dim">"Great. Let's do it," someone says. The meeting ends early.</p>`)+now("take what was said to the whiteboard.")+`<button class="go" data-a="to-board">To the whiteboard</button>`
+   :`<button class="go" data-a="next-say">${n===0?"Hear the first one":"Next"}</button>`}`;
+ }
+ else if(scr==="board"){
+  const said=G.meet?G.meet.said:[], used=PM.daysUsed(P), avail=PM.daysAvail(P), pre=PM.preCost(P), f=PM.forecast(P);
+  const watchers=Object.values(P.watch);
+  const rows=said.map(s=>{
+   const d=PM.byId[s.id], a=P.acts[d.id]||"accept", R=G.ratings[d.id];
+   const cant=x=>x.days&&used-(a==="backup"?d.backup.days:a==="redesign"?d.redesign.days:0)+x.days>avail;
+   const free=["rosa","dev","mei","tom"].filter(p=>!watchers.includes(p)||P.watch[d.id]===p);
+   return `<div class="card${a!=="accept"?" hot":""}"><p><b>${d.name}</b> <span class="tag">raised by ${who(s.by)}</span></p>
+   <p class="small">If it happens: ${hitWords(d)}. <span class="dim">Team's view: ${LV[R.like]} chance, ${LV[R.bad]} damage.</span></p>
+   <div class="acts">
+    ${d.redesign?`<button class="${a==="redesign"?"on":""}" data-a="act-${d.id}-redesign" ${a!=="redesign"&&cant(d.redesign)?"disabled":""}>Change the plan: ${d.redesign.text} (${d.redesign.days} day${d.redesign.days===1?"":"s"})</button>`:""}
+    <button class="${a==="backup"?"on":""}" data-a="act-${d.id}-backup" ${a!=="backup"&&cant(d.backup)?"disabled":""}>Back up: ${d.backup.text} (${m(PM.fixCost(d.backup.cost))}${d.backup.days?", "+d.backup.days+" day"+(d.backup.days===1?"":"s"):""})</button>
+    <button class="${a==="watch"?"on":""}" data-a="act-${d.id}-watch" ${a!=="watch"&&!free.length?"disabled":""}>Watch for it${a==="watch"?": "+T[P.watch[d.id]].name:""}</button>
+    <button class="${a==="accept"?"on":""}" data-a="act-${d.id}-accept">Accept it</button></div></div>`}).join("");
+  $.innerHTML=nav()+steps(4)+`<h2>Strengthen the plan</h2>
+  ${said.length?`<p>Everything that was said is on the whiteboard. You have <b>${avail} working days</b> to get ready, and money comes out of your savings. You can't cover everything: choose.</p>`:`<p>Nothing's on the whiteboard. ${P.how==="none"?"You didn't hold a review.":"Nobody raised anything."} You can still make the big call and write a tripwire.</p>`}
+  <div class="row bar"><span>Days used <b class="${used>avail?"bad":"gold"}">${used} of ${avail}</b></span><span>Spent before launch <b class="gold">${m(pre)}</b></span><span>Watchers <b class="gold">${watchers.length} of 4</b></span></div>
+  ${rows}
+  <h3>The big call</h3>
+  ${[["go","Launch as planned"],["small","Launch smaller: three days a week, fewer offices"],["delay","Delay a month to prepare more ("+m(C.monthDelay)+" of lease and wages; "+C.monthPrepDays+" working days)"],["no","Don't launch. Keep the savings."]].map(([k,t])=>`<button class="opt ${P.call===k?"on":""}" data-a="call-${k}">${t}</button>`).join("")}
+  ${G.note?`<p class="bad small">${G.note}</p>`:""}
+  ${P.call!=="no"?`<h3>Your tripwire</h3><p class="small dim">A tripwire is a line you set now, while you're calm: a number, a date, and what you'll do.</p>
+  ${PM.TRIPWIRES.map(t=>`<button class="opt ${P.trip===t.id?"on":""}" data-a="trip-${t.id}">${t.text}</button>`).join("")}`:""}
+  <p>The plan's forecast now: <b class="gold">${m(f.end-C.savings)} ahead</b> after 12 weeks${P.call==="no"?" (no launch)":""}. <span class="dim small">That's still the inside view.</span></p>
+  ${now(P.call==="no"?"if you're sure, end here and see what would have happened.":"when you're ready, launch.")}
+  <button class="go" data-a="launch">${P.call==="no"?"Don't launch":"Sign the lease and launch"}</button>`;
+ }
+ else if(scr==="watchwho"){
+  const d=PM.byId[G.pending], taken=Object.values(G.plan.watch);
+  $.innerHTML=nav()+steps(4)+`<h2>Who watches for it?</h2><p><b>${d.name}</b></p><p class="dim">Pick one person to watch for the early sign. Each person can watch for one thing.</p>
+  ${["rosa","dev","mei","tom"].map(p=>`<button class="opt" data-a="w-${p}" ${taken.includes(p)?"disabled":""}>${T[p].name}, ${T[p].role}${taken.includes(p)?" (already watching)":""}</button>`).join("")}
+  <button class="go alt" data-a="back">Cancel</button>`;
+ }
+ else if(scr==="launch"){
+  const o=G.out, L=o.log.slice(0,G.shown), last=L[L.length-1], cash=last?last.cash:C.savings-PM.preCost(P)-Math.round(C.upfront*PM.planShape(P).costX);
+  const pend=pendingSign();
+  const done=G.shown>=o.log.length;
+  $.innerHTML=nav()+steps(5)+`<h2>The launch: ${G.shown===0?"ready":"week "+G.shown+" of "+C.weeks}</h2>
+  <div class="row bar"><span>Savings <b class="${cash<C.safeFloor?"bad":"gold"}">${m(cash)}</b></span><span>Safe level ${m(C.safeFloor)}</span><span>Tripwire: ${P.trip==="none"?"none":"set"}</span></div>
+  <div class="meter" aria-hidden="true"><i style="width:${Math.max(0,Math.min(100,cash/16000*100))}%;${cash<C.safeFloor?"background:var(--bad)":""}"></i></div>
+  ${L.length?`<table><tr><th>Wk</th><th>Orders</th><th>What happened</th><th>Savings</th></tr>${L.map(row).join("")}</table>`:`<p>You've signed the lease. The van arrives on Monday.</p>`}
+  ${pend?`<div class="card hot"><p><b>An early sign.</b> ${pend.d.sign}</p><p class="small dim">${T[pend.by].name} was watching for this. You have a week.</p>
+     <button class="go" data-a="sign-yes">${pend.d.act.text} (${m(PM.fixCost(pend.d.act.cost))})</button><button class="go alt" data-a="sign-no">Carry on as planned</button></div>`
+  :done?`${o.wiped?`<p class="bad">The savings are gone. Delivery stops.</p>`:o.stopped?`<p class="blue">Your tripwire stopped delivery in week ${o.stopWeek}. You end the lease (${m(C.stopFee)}).</p>`:`<p>Twelve weeks done.</p>`}${now("see how it went, and how your decisions hold up.")}<button class="go" data-a="results">The debrief</button>`
+  :`<button class="go" data-a="week">Play week ${G.shown+1}</button><button class="go alt" data-a="all">Play on until something needs a decision</button>`}`;
+ }
+ else if(scr==="results") drawResults();
+}
+
+function row(r){
+ const ev=r.ev.map(e=>{const d=PM.byId[e.id];
+  if(e.kind==="act")return `<span class="gold">Acted early: ${d.act.text.toLowerCase()} (−${m(e.cost)})</span>`;
+  if(e.kind==="sign")return `<span class="dim">Early sign ignored: ${d.name.toLowerCase()}</span>`;
+  const seen=G.meet&&G.meet.said.some(s=>s.id===e.id);
+  return `<span class="${e.prepared?"gold":"bad"}">${d.name}${e.prepared?" (you were ready)":seen?"":" (nobody saw it coming)"}${e.cost?" −"+m(e.cost):""}</span>`});
+ if(r.borrowed)ev.push(`<span class="bad">Below the safe level: borrowing −${m(r.borrowed)}</span>`);
+ if(r.trip==="cut")ev.push(`<span class="blue">Tripwire: cut to three days a week</span>`);
+ if(r.trip==="stop")ev.push(`<span class="blue">Tripwire: delivery stops</span>`);
+ return `<tr><td>${r.w}</td><td>${r.orders}<span class="dim small"> of ${r.planned}</span></td><td>${ev.join("<br>")||'<span class="dim">A steady week.</span>'}</td><td class="${r.cash<C.safeFloor?"bad":""}">${m(r.cash)}</td></tr>`;
+}
+
+// a watched danger that will show its sign before the next week is played
+function pendingSign(){
+ const P=G.plan, w=G.shown+1;
+ if(G.shown>=G.out.log.length)return null;
+ for(const d of PM.DANGERS){
+  if(P.acts[d.id]==="watch"&&G.world.real[d.id]&&G.world.week[d.id]===w+1&&!(d.id in G.decisions))return {d,by:P.watch[d.id]};
+ }
+ return null;
+}
+function simulate(){G.out=PM.run(G.world,G.plan,d=>G.decisions[d.id]!==false)}
+
+// ---------- debrief ----------
+function grade(){
+ const P=G.plan, said=G.meet?G.meet.said:[], pts=[];
+ pts.push([P.how==="premortem","Held a pre-mortem before a big, hard-to-reverse call"]);
+ if(P.how==="premortem"){pts.push([P.silent,"Had everyone write alone first, so the first voice didn't anchor the room"]);pts.push([P.youFirst,"Went first, with a candid reason about your own part"])}
+ const serious=said.filter(s=>{const R=G.ratings[s.id];return R.like===2||R.bad===2});
+ const covered=serious.filter(s=>(P.acts[s.id]||"accept")!=="accept");
+ if(serious.length)pts.push([covered.length>=Math.ceil(serious.length*0.75),`Did something about the reasons rated likely or serious (${covered.length} of ${serious.length})`]);
+ if(P.call!=="no")pts.push([P.trip!=="none","Wrote a tripwire with a number, a date and an action"]);
+ return pts;
+}
+function drawResults(){
+ const P=G.plan, o=G.out, f=PM.forecast(P), blindPlan={how:"none",call:"go",acts:{},trip:"none"};
+ if(!replays){
+  replays={you:PM.replay(P,500,G.seed^1),blind:PM.replay(blindPlan,500,G.seed^1),kick:PM.replayKickoff(500,G.seed^2)};
+ }
+ const R=replays, end=o.cash, gain=end-C.savings;
+ const pts=grade(), score=pts.filter(p=>p[0]).length, goodDec=score>=Math.ceil(pts.length*0.75), goodRes=end>=C.savings;
+ const box=(d,r,t)=>`<div class="${goodDec===d&&goodRes===r?"you":""}">${t}</div>`;
+ const said=G.meet?G.meet.said.map(s=>s.id):[], held=G.meet?G.meet.held:[];
+ const blindHere=PM.run(G.world,blindPlan,()=>true);
+ const pct=x=>x===0?"never":x<0.01?"under 1 in 100":"about "+Math.round(x*100)+" in 100";
+ $.innerHTML=nav()+steps(6)+`<h2>The debrief</h2>
+ <h3>This time</h3>
+ <p>${P.call==="no"?`You didn't launch, and kept <b>${m(C.savings)}</b>.`:`You ended with <b class="${goodRes?"good":"bad"}">${m(end)}</b>: ${gain>=0?m(gain)+" better off":m(-gain)+" worse off"} than if you'd never launched.`} The plan's forecast said ${m(PM.forecast(blindPlan).end-C.savings)} ahead.</p>
+ <p class="dim">With the same luck, launching blind (no review, nothing changed, no tripwire) would have ended at ${m(blindHere.cash)}${blindHere.wiped?", savings gone":""}.</p>
+ ${G.world.dud?`<p class="orange">This time the market just wasn't there: far fewer offices ordered than anyone planned. The outside view warned that this happens.</p>`:""}
+ <h3>Across 500 launches</h3>
+ <p class="small">One launch is one roll of the dice. Here's how each approach does when the same decisions meet different luck.</p>
+ <table><tr><th></th><th>Typical result</th><th>A bad year (worst 1 in 10)</th></tr>
+ <tr><td><b>Your plan</b></td><td>${m(R.you.median-C.savings)}</td><td>${m(R.you.bad-C.savings)}</td></tr>
+ <tr><td>A normal kickoff, then the obvious fixes</td><td>${m(R.kick.median-C.savings)}</td><td>${m(R.kick.bad-C.savings)}</td></tr>
+ <tr><td>Launching blind</td><td>${m(R.blind.median-C.savings)}</td><td>${m(R.blind.bad-C.savings)}</td></tr>
+ <tr><td>Not launching</td><td>$0</td><td>$0</td></tr></table>
+ <p class="small dim">Results are gains or losses against your ${m(C.savings)} savings.</p>
+ <h3>What the meeting brought out</h3>
+ ${P.how==="none"?`<p>You didn't hold a review, so nothing was said. Here's what the team knew and kept to themselves:</p>`:""}
+ <table><tr><th>Danger</th><th>Said?</th><th>Real this time?</th><th>What you did</th></tr>
+ ${PM.DANGERS.map(d=>{const s=said.includes(d.id),h=held.find(x=>x.id===d.id),know=d.who.length;const real=G.world.real[d.id];
+  const said_=s?`<span class="good">Yes</span>`:h?`<span class="bad">Held back by ${T[h.by].name}</span>${d.tact===2?" <span class='dim small'>(it was about you)</span>":d.tact===1?" <span class='dim small'>(it questioned the plan)</span>":""}`:know?`<span class="dim">Not raised</span>`:`<span class="dim">Nobody knew</span>`;
+  const a=P.acts[d.id]||(s?"accept":"—");
+  return `<tr><td>${d.name}</td><td>${said_}</td><td>${real?`<span class="bad">Yes, week ${G.world.week[d.id]}</span>`:`<span class="dim">No</span>`}</td><td>${a==="redesign"?"Changed the plan":a==="backup"?"Backed up":a==="watch"?"Watched ("+T[P.watch[d.id]].name+")":a}</td></tr>`}).join("")}</table>
+ <h3>Your decisions, judged apart from the luck</h3>
+ <ul>${pts.map(p=>`<li class="${p[0]?"good":"bad"}">${p[0]?"✓":"✗"} ${p[1]}</li>`).join("")}</ul>
+ <div class="boxes">${box(true,true,"Good decisions, good result")}${box(true,false,"Good decisions, bad luck")}${box(false,true,"Weaker decisions, good luck")}${box(false,false,"Weaker decisions, bad result")}</div>
+ <h3>Debrief questions</h3>
+ <ol><li>What did the plan expect, and where did that come from?</li><li>What actually happened?</li><li>What did the team know that you didn't hear, and why didn't they say it?</li><li>What would you change next time?</li><li>What does this game get wrong about real meetings?</li></ol>
+ <h3>Take it into a real meeting</h3>
+ <div class="card"><p><b>A pre-mortem in five steps</b> (Gary Klein)</p><ol>
+ <li>Make sure everyone knows the plan.</li>
+ <li>Say it plainly: "It's a year from now. This failed, badly."</li>
+ <li>Everyone writes every reason why, alone, in silence, for a few minutes. Especially the ones that feel awkward to say.</li>
+ <li>Go round the room, one new reason each, until every list is read out. The leader goes first, with an honest one.</li>
+ <li>Afterwards, work through the list and strengthen the plan. Then write a tripwire: a number, a date, and what you'll do.</li></ol>
+ <p class="gold"><b>Size it up.</b></p></div>
+ <button class="go" data-a="start">Play again (new dangers)</button><button class="go alt" data-a="i-sources">Where this comes from</button><button class="go alt" data-a="title">Title screen</button>`;
+}
+
+// ---------- actions ----------
+function act(a){
+ const P=G&&G.plan;
+ if(a==="back"){back();return}
+ if(a==="menu"){go("title",true);return}
+ if(a==="title"){hist=[];go("title");return}
+ if(a==="resume"){if(hist.length)back();else go("stakes");return}
+ if(a.startsWith("i-")){go(a.slice(2),true);return}
+ if(a==="start"&&scr==="title"&&G&&!G.out){go("quit",true);return}
+ if(a==="start"){newGame();return}
+ if(a==="to-plan")return go("plan",true);
+ if(a==="outside"){G.outside=true;return draw()}
+ if(a==="to-team")return go("team",true);
+ if(a==="to-review")return go("review",true);
+ if(a.startsWith("how-")){
+  P.how=a.slice(4);
+  if(P.how==="none"){G.meet=heldAll();rateAll();hist=[];return go("board")}
+  if(P.how==="kickoff"){G.meet=PM.meeting(G.meetR,"kickoff",false,false);rateAll();G.shownSay=0;hist=[];return go("meeting")}
+  return go("setup",true);
+ }
+ if(a==="silent-1"){P.silent=true;return draw()}
+ if(a==="silent-0"){P.silent=false;return draw()}
+ if(a==="first-1"){P.youFirst=true;return draw()}
+ if(a==="first-0"){P.youFirst=false;return draw()}
+ if(a==="run-meeting"){G.meet=PM.meeting(G.meetR,"premortem",P.silent,P.youFirst);rateAll();G.shownSay=0;hist=[];return go("meeting")}
+ if(a==="next-say"){G.shownSay++;return draw()}
+ if(a==="to-board"){hist=[];return go("board")}
+ if(a.startsWith("act-")){
+  const [,id,kind]=a.split("-");
+  if(P.acts[id]==="watch"){delete P.watch[id]}
+  if(kind==="watch"){G.pending=id;return go("watchwho",true)}
+  if(kind==="accept")delete P.acts[id];else P.acts[id]=kind;
+  return draw();
+ }
+ if(a.startsWith("w-")){P.acts[G.pending]="watch";P.watch[G.pending]=a.slice(2);hist.pop();scr="board";draw();return}
+ if(a.startsWith("call-")){const prev=P.call;P.call=a.slice(5);
+  if(PM.daysUsed(P)>PM.daysAvail(P)){P.call=prev;G.note="You've planned more than that leaves time for. Drop something first.";}else G.note="";
+  return draw()}
+ if(a.startsWith("trip-")){P.trip=a.slice(5);return draw()}
+ if(a==="launch"){
+  if(PM.daysUsed(P)>PM.daysAvail(P))return;
+  G.decisions={};simulate();G.shown=0;hist=[];
+  if(P.call==="no"){replays=null;return go("results")}
+  return go("launch");
+ }
+ if(a==="sign-yes"||a==="sign-no"){const p=pendingSign();G.decisions[p.d.id]=a==="sign-yes";simulate();return draw()}
+ if(a==="week"){if(!pendingSign()){G.shown=Math.min(G.out.log.length,G.shown+1)}return draw()}
+ if(a==="all"){while(G.shown<G.out.log.length&&!pendingSign())G.shown++;return draw()}
+ if(a==="results"){replays=null;hist=[];return go("results")}
+}
+function heldAll(){
+ // no review: nobody says anything; everything the team knew stays with them
+ const held=[];PM.DANGERS.forEach(d=>{if(d.who.length)held.push({id:d.id,by:d.who[0]})});return {said:[],held};
+}
+function rateAll(){PM.DANGERS.forEach(d=>{G.ratings[d.id]=PM.rate(G.rateR,d)})}
+
+$.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)act(b.dataset.a)});
+window.addEventListener("popstate",()=>back());
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();back()}});
+draw();
+</script>
+</body>
+</html>
